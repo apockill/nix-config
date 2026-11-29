@@ -155,6 +155,10 @@ in
       # bounded.
       sessions.auto_prune = true;
 
+      # Alex's Discord server is private and only for talking to Hermes, so Hermes answers
+      # every message there without an @mention.
+      discord.require_mention = false;
+
       # Scheduled jobs only read, check, summarize, and report back: no
       # terminal, files, browser (which carries the vault), or delegation.
       platform_toolsets.cron = [
