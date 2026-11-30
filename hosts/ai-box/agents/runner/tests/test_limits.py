@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+from agent_runner.base import JsonValue
 from agent_runner.limits import (
     LimitNotices,
     active,
@@ -41,7 +42,14 @@ def test_a_limit_without_its_info() -> None:
 
 
 def test_other_errors_are_no_limit() -> None:
-    for data in ({"errorKind": "server_error"}, {}, None, "rate_limit", ["rate_limit"]):
+    others: tuple[JsonValue, ...] = (
+        {"errorKind": "server_error"},
+        {},
+        None,
+        "rate_limit",
+        ["rate_limit"],
+    )
+    for data in others:
         assert limit_of(turn_error(data)) is None, data
 
 

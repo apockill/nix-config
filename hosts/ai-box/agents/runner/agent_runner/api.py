@@ -10,7 +10,7 @@ import sys
 import time
 from collections.abc import AsyncIterator, Callable, Coroutine
 from http import HTTPStatus
-from typing import Annotated, Any
+from typing import Annotated, Any, override
 
 from fastapi import Body, FastAPI, Query
 from fastapi.exceptions import RequestValidationError
@@ -36,7 +36,7 @@ from .api_types import (
     StartRequest,
     StopRequest,
 )
-from .base import JsonObject
+from .base import JsonObject, JsonValue
 from .config import HEARTBEAT_SECONDS
 from .errors import RunnerError
 from .events import Event, Heartbeat
@@ -248,6 +248,7 @@ def guarded(admit: Callable[[Request], None]) -> type[APIRoute]:
     reset)."""
 
     class Guarded(APIRoute):
+        @override
         def get_route_handler(self) -> Handler:
             handler = super().get_route_handler()
             reads_body = self.body_field is not None
@@ -280,7 +281,7 @@ async def as_json(request: Request) -> Request:
     """
     raw = await request.body()
     try:
-        body = json.loads(raw) if raw else {}
+        body: JsonValue = json.loads(raw) if raw else {}
     except ValueError as e:
         raise RunnerError(f"the body isn't JSON: {e}") from e
     if not isinstance(body, dict):

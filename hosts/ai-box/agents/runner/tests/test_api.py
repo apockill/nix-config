@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import socket
-from typing import Any
+from typing import Any, NoReturn
 
 import httpx
 import pytest
@@ -211,7 +211,7 @@ def test_start_answers_201_with_the_session(service: Service) -> None:
     assert r.headers["content-type"] == "application/json"
 
 
-def broken(*_: Any) -> Any:
+def broken(*_: object) -> NoReturn:
     raise RuntimeError("boom")
 
 
@@ -301,7 +301,7 @@ def test_the_schema_lists_every_route_with_its_models(service: Service) -> None:
 def test_a_caller_is_refused_before_its_body_is_read(
     service: Service, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refuse(*_: Any) -> None:
+    def refuse(*_: object) -> None:
         raise RunnerError("inside session x, which may not use the runner", 403)
 
     monkeypatch.setattr(Runner, "admit", refuse)

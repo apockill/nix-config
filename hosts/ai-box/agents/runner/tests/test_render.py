@@ -32,8 +32,8 @@ PERMISSION = PermissionAsked(
     request_id="p1",
     title="touch x",
     options=[
-        PermissionOption(option_id="allow", name="Allow", kind="allow_once"),
-        PermissionOption(option_id="reject", name="Reject", kind="reject_once"),
+        PermissionOption(optionId="allow", name="Allow", kind="allow_once"),
+        PermissionOption(optionId="reject", name="Reject", kind="reject_once"),
     ],
 )
 

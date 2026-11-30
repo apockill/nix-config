@@ -130,7 +130,7 @@ def test_claude_sets_its_model_as_a_config_option() -> None:
     )
     assert choice.method == "session/set_config_option"
     assert choice.params == SetSessionConfigOptionSelectRequest(
-        session_id="s", config_id="model", value="haiku"
+        sessionId="s", configId="model", value="haiku"
     )
     assert choice.result is SetSessionConfigOptionResponse
 
@@ -158,7 +158,7 @@ def test_agy_sets_one_of_its_models() -> None:
     choice = choose_model("antigravity", setup(models=models), "s", "b")
     assert (choice.method, choice.params, choice.result) == (
         "session/set_model",
-        SetSessionModelRequest(session_id="s", model_id="b"),
+        SetSessionModelRequest(sessionId="s", modelId="b"),
         SetSessionModelResponse,
     )
     with pytest.raises(RunnerError, match="antigravity has no model 'c'; it has: a, b"):

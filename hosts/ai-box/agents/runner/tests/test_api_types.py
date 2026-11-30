@@ -120,7 +120,7 @@ def status() -> SessionStatus:
         request_id="p1",
         title="touch x",
         tool_call_id="t1",
-        options=[PermissionOption(option_id="allow", name="Allow", kind="allow_once")],
+        options=[PermissionOption(optionId="allow", name="Allow", kind="allow_once")],
     )
     return SessionStatus.model_validate(
         {

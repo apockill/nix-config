@@ -199,7 +199,7 @@ class AgentProcess:
 
     async def prompt(self, session_id: str, text: str) -> PromptResponse:
         params = PromptRequest(
-            session_id=session_id, prompt=[TextContentBlock(type="text", text=text)]
+            sessionId=session_id, prompt=[TextContentBlock(type="text", text=text)]
         )
         return await self.call(M["session_prompt"], params, PromptResponse, None)
 
@@ -208,7 +208,7 @@ class AgentProcess:
             await notify_model(
                 self.conn,
                 M["session_cancel"],
-                CancelNotification(session_id=session_id),
+                CancelNotification(sessionId=session_id),
             )
 
     async def terminate(self) -> None:

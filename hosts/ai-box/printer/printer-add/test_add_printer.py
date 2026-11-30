@@ -6,7 +6,7 @@ import json
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from typing import Any, override
 
 import add_printer
 import pytest
@@ -43,7 +43,8 @@ def bambuddy() -> Iterator[tuple[FakeBambuddy, str]]:
     fake = FakeBambuddy()
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *_: Any) -> None:
+        @override
+        def log_message(self, format: str, *args: object) -> None:
             pass
 
         def answer(self, status: int, body: Any) -> None:

@@ -13,7 +13,7 @@ import re
 import sys
 import time
 from collections.abc import Sequence
-from typing import NoReturn
+from typing import NoReturn, override
 
 from . import kanban_lane
 from . import wait as wait_module
@@ -27,6 +27,7 @@ from .wait import DEFAULT_MARKER, Waiting, wait
 
 
 class Parser(argparse.ArgumentParser):
+    @override
     def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
         self.exit(2, f"{self.prog.split()[0]}: {message}\n")

@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 import pytest
+from agent_runner.base import JsonObject
 from agent_runner.client import ClientError
 from conftest import Service, wait_for
 
@@ -118,7 +119,7 @@ def test_a_question_needs_its_answer_in_form(service: Service) -> None:
     service.start_session("q", "question")
     service.wait_state("q", "waiting")
     url = "/v1/sessions/q/requests/q1"
-    for body, error in (
+    cases: tuple[tuple[JsonObject, str], ...] = (
         ({"action": "accept"}, "accept needs content"),
         (
             {"action": "maybe"},
@@ -129,7 +130,8 @@ def test_a_question_needs_its_answer_in_form(service: Service) -> None:
             {"action": "accept", "content": []},
             "content: Input should be a valid dictionary",
         ),
-    ):
+    )
+    for body, error in cases:
         with pytest.raises(ClientError, match=error):
             service.call("POST", url, body)
     service.call("POST", url, {"action": "accept", "content": {"colour": "red"}})

@@ -48,7 +48,12 @@ def test_alert_names_its_kind_time_and_later_kinds_only() -> None:
 
 
 def test_alert_line_ignores_how_many_entries_are_folded_in() -> None:
-    alert = {"t": NOW, "kind": "servo_dropout", "msg": "J7 silent", "also": []}
+    alert: dict[str, object] = {
+        "t": NOW,
+        "kind": "servo_dropout",
+        "msg": "J7 silent",
+        "also": [],
+    }
     more = {**alert, "also": [{"kind": "servo_dropout", "at": "later"}] * 50}
     assert monitor.alert_line(alert) == monitor.alert_line(more)
 

@@ -20,7 +20,7 @@ import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import override
 
 import uvicorn
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -77,7 +77,7 @@ def listen(path: Path) -> socket.socket:
     return sock
 
 
-def peer_pid(transport: Any) -> int | None:
+def peer_pid(transport: asyncio.BaseTransport) -> int | None:
     """The pid of the process on the other end of a unix socket (SO_PEERCRED)."""
     sock = transport.get_extra_info("socket")
     if sock is None or sock.family != socket.AF_UNIX:
@@ -92,7 +92,8 @@ def peer_pid(transport: Any) -> int | None:
 class PeerProtocol(H11Protocol):
     """uvicorn's HTTP/1.1 protocol, with each request's scope naming the calling process."""
 
-    def connection_made(self, transport: Any) -> None:
+    @override
+    def connection_made(self, transport: asyncio.Transport) -> None:
         super().connection_made(transport)
         app: ASGIApp = self.app
         pid = peer_pid(transport)

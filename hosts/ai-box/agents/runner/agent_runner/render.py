@@ -12,7 +12,7 @@ from acp.schema import (
     ToolCallStart,
 )
 
-from .base import JsonObject
+from .base import JsonObject, JsonValue
 from .events import (
     Event,
     Failed,
@@ -83,7 +83,7 @@ def question_fields(schema: JsonObject | None) -> list[str]:
         if not isinstance(spec, dict):
             continue
         label = spec.get("title") or spec.get("description") or ""
-        choices = spec.get("enum")
+        choices: JsonValue = spec.get("enum")
         if not isinstance(choices, list) or not choices:
             alternatives = spec.get("oneOf") or spec.get("anyOf")
             choices = (

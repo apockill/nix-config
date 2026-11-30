@@ -92,7 +92,7 @@ def test_quiet_wakes_it(service: Service) -> None:
 class Status:
     state = "idle"
     last_event_at = 1000.5
-    reason = None
+    reason: str | None = None
     pending: tuple[object, ...] = ()
     limit: Limit | None = None
 
@@ -114,7 +114,7 @@ class FakeClient:
 
     def events(self, path: str) -> Iterator[Event]:
         chunk = AgentMessageChunk(
-            session_update="agent_message_chunk",
+            sessionUpdate="agent_message_chunk",
             content=TextContentBlock(type="text", text="x" * 300),
         )
         update = Updated(update=chunk.model_dump(mode="json", by_alias=True))

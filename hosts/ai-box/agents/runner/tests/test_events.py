@@ -91,12 +91,12 @@ def test_the_bodies_decode_to_their_types() -> None:
         request_id="p1",
         title="touch x",
         tool_call_id="t1",
-        options=[PermissionOption(option_id="allow", name="Allow", kind="allow_once")],
+        options=[PermissionOption(optionId="allow", name="Allow", kind="allow_once")],
     )
     assert bodies[5] == Resolved(
         request_id="p1",
         by="client",
-        answer=AllowedOutcome(outcome="selected", option_id="allow"),
+        answer=AllowedOutcome(outcome="selected", optionId="allow"),
     )
     assert isinstance(bodies[6], QuestionAsked)
     assert bodies[6].schema_ == {"type": "object"}
@@ -136,7 +136,7 @@ def test_resolved_gives_its_reason_only_when_the_runner_dropped_it() -> None:
 
 
 def test_acp_objects_go_out_as_acp_json() -> None:
-    option = PermissionOption(option_id="a", name="A", kind="allow_once")
+    option = PermissionOption(optionId="a", name="A", kind="allow_once")
     assert acp_json(option) == {"optionId": "a", "name": "A", "kind": "allow_once"}
     asked = PermissionAsked(request_id="p1", options=[option])
     assert asked.model_dump(mode="json")["options"] == [acp_json(option)]

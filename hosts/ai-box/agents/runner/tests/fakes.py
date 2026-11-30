@@ -90,7 +90,7 @@ def fake_log(tmp: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in (tmp / "fake.log").read_text().splitlines()]
 
 
-HELLO = InitializeRequest(protocol_version=1)
+HELLO = InitializeRequest(protocolVersion=1)
 SPEC = AgentSpec(command=["fake"], transcript="/t/{session_id}.jsonl")
 
 

@@ -182,7 +182,8 @@ class Store:
         if not sessions.is_dir():
             return [], []
         private(self.root)
-        records, unreadable = [], []
+        records: list[Record] = []
+        unreadable: list[Unreadable] = []
         for path in sorted(sessions.glob("*/session.json")):
             files = SessionFiles(path.parent)
             private(files.folder)
