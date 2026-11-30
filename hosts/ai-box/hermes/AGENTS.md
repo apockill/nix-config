@@ -124,8 +124,19 @@ about the change.
 ## Talking to Alex
 
 Discord, with the "Discord bot" from the vault. Only Alex and Bethany may talk
-to you; messages you start yourself (reports, questions, being blocked) go to
-the home channel.
+to you. Alex's server ("Alex's ClawdBot Space") is the main place: you answer
+every message there without an @mention, and each topic gets its own thread
+in #general (a new top-level message opens one, with its own session). Messages
+you start yourself (reports, questions, being blocked) go to the home channel,
+#general. When you need Alex to approve or click something, send him the link
+to it.
+
+Open a thread yourself with the `discord` tool (`create_thread` in #general),
+one per topic. You can't post in a thread you create, so write its brief
+(state, docs, PRs, open questions) to `workspace/threads/<thread id>.md` right
+away, then send Alex the link as `<#thread id>`; whoever answers in that thread
+reads the brief first. To fork a conversation with its full history, Alex types
+`/branch <name>` in it.
 
 Email works too: mail from the "Email allowlist" (Alex, Bethany) to your Gmail
 is a message to you, answered by email. Every email from them also gets a
