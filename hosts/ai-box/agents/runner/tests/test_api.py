@@ -172,7 +172,7 @@ def test_a_sessions_stream_has_only_its_events(service: Service) -> None:
     assert seqs == sorted(seqs)
     # since= skips what the client has seen.
     later = list(service.client.events(f"/v1/sessions/a/events?since={mine[1]['seq']}"))
-    assert [e.seq for e in later if not e.kind == "heartbeat"] == [
+    assert [e.seq for e in later if e.kind != "heartbeat"] == [
         e["seq"] for e in mine[2:]
     ]
 

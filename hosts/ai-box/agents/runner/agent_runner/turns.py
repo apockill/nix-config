@@ -66,13 +66,16 @@ class Turns(Inbox):
         """Hand the agent a message: a new turn, steered into the running one, or queued."""
         if self.record.state == "stopped":
             raise RunnerError(f"{self.name} is stopped", 409)
-        if (limit := self.record.limit) and active(limit, time.time()):
-            if limit.resets_at is not None:
-                raise RunnerError(
-                    f"{self.name} hit the {describe(limit)}; send again after that",
-                    429,
-                    limit.resets_at,
-                )
+        if (
+            (limit := self.record.limit)
+            and active(limit, time.time())
+            and limit.resets_at is not None
+        ):
+            raise RunnerError(
+                f"{self.name} hit the {describe(limit)}; send again after that",
+                429,
+                limit.resets_at,
+            )
         if not self.alive:
             if not self.record.agent_session_id:
                 raise RunnerError(

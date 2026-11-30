@@ -36,6 +36,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from http import HTTPStatus
 from typing import Any, NoReturn
 
 from .client import Client, ClientError
@@ -157,7 +158,7 @@ def begin(
     try:
         s = client.status(name)
     except ClientError as e:
-        if e.status != 404:
+        if e.status != HTTPStatus.NOT_FOUND:
             raise
         s = None
     if s is None or s.state == "stopped":
@@ -186,7 +187,7 @@ def waiting_out(board: Board, call: Callable[[], object]) -> None:
             call()
             return
         except ClientError as e:
-            if e.status != 429:
+            if e.status != HTTPStatus.TOO_MANY_REQUESTS:
                 raise
             pause(board, str(e), e.resets_at)
 

@@ -16,7 +16,7 @@ def iter_git_repos(root_path: Path) -> Iterator[Path]:
 
 def git_gc() -> None:
     parser = ArgumentParser(description="Recursively finds git repos and runs 'git gc'")
-    parser.add_argument("root_dir", type=Path, nargs="?", default=Path("."))
+    parser.add_argument("root_dir", type=Path, nargs="?", default=Path())
     args = parser.parse_args()
 
     for git_dir in iter_git_repos(args.root_dir):

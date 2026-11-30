@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from agent_runner.client import ClientError
+from agent_runner.session import duration
 from conftest import Service
 
 
@@ -104,8 +105,6 @@ def test_a_failed_model_keeps_the_session_resumable(service: Service) -> None:
 
 
 def test_duration() -> None:
-    from agent_runner.session import duration
-
     assert (duration(0.4), duration(59), duration(60), duration(1800)) == (
         "0 s",
         "59 s",

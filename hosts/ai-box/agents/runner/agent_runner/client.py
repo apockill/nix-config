@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import urllib.parse
 from collections.abc import Iterator
+from http import HTTPStatus
 from typing import Any
 
 import httpx
@@ -94,7 +95,7 @@ class Client:
     def call(self, method: str, path: str, body: JsonObject | None = None) -> Any:
         """One call; its answer as JSON. ClientError with the runner's message if it refused."""
         response = self._request(method, path, body)
-        if response.status_code >= 300:
+        if response.status_code >= HTTPStatus.MULTIPLE_CHOICES:
             raise refusal(response)
         try:
             return response.json()
@@ -113,7 +114,7 @@ class Client:
     def events(self, path: str) -> Iterator[Event | Heartbeat]:
         try:
             with self.http.stream("GET", path, timeout=None) as response:
-                if response.status_code >= 300:
+                if response.status_code >= HTTPStatus.MULTIPLE_CHOICES:
                     response.read()
                     raise refusal(response)
                 for line in response.iter_lines():

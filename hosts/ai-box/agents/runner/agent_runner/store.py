@@ -79,7 +79,7 @@ def write_private(path: Path, text: str) -> None:
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     with os.fdopen(fd, "w") as f:
         f.write(text)
-    os.replace(tmp, path)
+    Path(tmp).replace(path)
 
 
 @dataclass(frozen=True)

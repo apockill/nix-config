@@ -30,6 +30,7 @@ import time
 import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from http import HTTPStatus
 
 from .client import Client, ClientError
 from .events import Event, Prompted
@@ -110,7 +111,7 @@ def wait(client: Client, name: str, how: Waiting, clock: Clock | None = None) ->
         try:
             woken, state = check(client, name, turn, how, clock)
         except ClientError as e:
-            if e.status == 404:
+            if e.status == HTTPStatus.NOT_FOUND:
                 return Woken([f"ENDED: no session {name}"])
             if e.status:
                 raise

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import stat
 from pathlib import Path
 from typing import Any
@@ -24,8 +23,9 @@ def test_write_private_replaces_the_file_for_its_owner_only(tmp_path: Path) -> N
     write_private(path, "one")
     write_private(path, "two")
     assert path.read_text() == "two"
-    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
-    assert os.listdir(path.parent) == ["b.json"]  # no temporary left behind
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    # No temporary left behind.
+    assert [p.name for p in path.parent.iterdir()] == ["b.json"]
 
 
 def test_a_record_saves_and_loads(tmp_path: Path) -> None:
@@ -40,7 +40,7 @@ def test_a_record_saves_and_loads(tmp_path: Path) -> None:
         files.load()
     on_disk = json.loads(files.record.read_text())
     assert on_disk["env"] == {"A": "secret"}  # the values are kept, for resumes
-    assert stat.S_IMODE(os.stat(files.record).st_mode) == 0o600
+    assert stat.S_IMODE(files.record.stat().st_mode) == 0o600
 
 
 def test_a_pre_split_record_loads(tmp_path: Path) -> None:

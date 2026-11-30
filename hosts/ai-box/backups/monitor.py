@@ -25,7 +25,10 @@ def main() -> None:
     problems = []
     for unit in UNITS:
         state = subprocess.run(
-            ["systemctl", "is-failed", unit], capture_output=True, text=True
+            ["systemctl", "is-failed", unit],
+            capture_output=True,
+            text=True,
+            check=False,
         ).stdout.strip()
         if state == "failed":
             problems.append(f"PROBLEM: the last run of {unit} failed.")

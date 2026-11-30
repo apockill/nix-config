@@ -1,5 +1,6 @@
-import os
+import contextlib
 import sys
+from pathlib import Path
 
 from asciimatics.event import Event, KeyboardEvent
 from asciimatics.exceptions import ResizeScreenError, StopApplication
@@ -16,10 +17,8 @@ from asciimatics.widgets import (
     Widget,
 )
 
-try:
+with contextlib.suppress(ImportError):
     import magic
-except ImportError:
-    pass
 
 
 class DemoFrame(Frame):
@@ -38,7 +37,7 @@ class DemoFrame(Frame):
         self._details.custom_colour = "field"
         self._list = FileBrowser(
             Widget.FILL_FRAME,
-            os.path.abspath("file_explorer"),
+            str(Path("file_explorer").absolute()),
             name="mc_list",
             on_select=self.popup,
             on_change=self.details,
@@ -62,9 +61,9 @@ class DemoFrame(Frame):
     def details(self) -> None:
         # If python magic is installed, provide a little more detail of the current file.
         if self._list.value:
-            if os.path.isdir(self._list.value):
+            if Path(self._list.value).is_dir():
                 self._details.value = "Directory"
-            elif os.path.isfile(self._list.value):
+            elif Path(self._list.value).is_file():
                 try:
                     self._details.value = magic.from_file(self._list.value)
                 except NameError:
@@ -76,9 +75,12 @@ class DemoFrame(Frame):
 
     def process_event(self, event: Event) -> Event | None:
         # Do the key handling for this Frame.
-        if isinstance(event, KeyboardEvent):
-            if event.key_code in [ord("q"), ord("Q"), Screen.ctrl("c")]:
-                raise StopApplication("User quit")
+        if isinstance(event, KeyboardEvent) and event.key_code in [
+            ord("q"),
+            ord("Q"),
+            Screen.ctrl("c"),
+        ]:
+            raise StopApplication("User quit")
 
         # Now pass on to lower levels for normal handling of the event.
         return super().process_event(event)

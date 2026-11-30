@@ -9,6 +9,7 @@ import json
 import sys
 import time
 from collections.abc import AsyncIterator, Callable, Coroutine
+from http import HTTPStatus
 from typing import Annotated, Any
 
 from fastapi import Body, FastAPI, Query
@@ -228,7 +229,7 @@ class Api:
     @staticmethod
     async def http_error(request: Request, exc: Exception) -> Response:
         assert isinstance(exc, HTTPException)
-        if exc.status_code == 404:
+        if exc.status_code == HTTPStatus.NOT_FOUND:
             return error(f"no {request.method} {request.url.path}; {DOCS}", 404)
         return error(
             f"{exc.detail}: {request.method} {request.url.path}; {DOCS}",

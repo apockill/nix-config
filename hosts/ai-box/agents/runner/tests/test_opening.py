@@ -104,7 +104,7 @@ def test_load_replays_history_muted(tmp_path: Path) -> None:
     async def test() -> None:
         peer = Peer()
         wanted = Wanted(agent="fake", dir=str(tmp_path), resume="old-id")
-        agent, opened = await opener(tmp_path, peer, wanted, FAKE_LOAD_ONLY="1")()
+        agent, _opened = await opener(tmp_path, peer, wanted, FAKE_LOAD_ONLY="1")()
         assert fake_log(tmp_path)[1]["method"] == "session/load"
         assert peer.muted == [True, False]
         [history] = [m for m in peer.seen if m["method"] == "session/update"]

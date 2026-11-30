@@ -9,15 +9,26 @@ import json
 import os
 import subprocess
 import time
+from typing import Any
 
 BIN = "/etc/profiles/per-user/hermes/bin"
-ENV = {**os.environ, "PATH": f"{BIN}:/run/current-system/sw/bin:{os.environ.get('PATH', '')}"}
+ENV = {
+    **os.environ,
+    "PATH": f"{BIN}:/run/current-system/sw/bin:{os.environ.get('PATH', '')}",
+}
 
 
-def box_json(*args: str):
+def box_json(*args: str) -> Any:
     try:
-        r = subprocess.run([f"{BIN}/box", *args, "--json"], cwd="/var/lib/hermes/sites", env=ENV,
-                           capture_output=True, text=True, timeout=60)
+        r = subprocess.run(
+            [f"{BIN}/box", *args, "--json"],
+            cwd="/var/lib/hermes/sites",
+            env=ENV,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
         return json.loads(r.stdout) if r.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired, ValueError):
         return None
@@ -31,5 +42,9 @@ if state is None or switches is None:
 else:
     if state.get("state", {}).get("power") == 1:
         on.append("arm-motors")
-    on += [s.get("name", "?").replace(" ", "-") for s in switches if s.get("state", {}).get("on")]
+    on += [
+        s.get("name", "?").replace(" ", "-")
+        for s in switches
+        if s.get("state", {}).get("on")
+    ]
 print(f"AWAKE {time.strftime('%Y-%m-%dT%H')} {' '.join(on)}" if on else "ASLEEP")

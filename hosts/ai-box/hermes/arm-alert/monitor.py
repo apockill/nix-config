@@ -56,6 +56,7 @@ def box_json(*args: str) -> Any:
         capture_output=True,
         text=True,
         timeout=60,
+        check=False,
     )
     if r.returncode != 0:
         raise RuntimeError(f"box lab-arm {' '.join(args)}: {r.stderr.strip()[:300]}")
