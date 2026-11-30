@@ -25,7 +25,7 @@ format:
     black .
     nix shell --inputs-from . nixpkgs#ruff -c ruff check --select I --fix --quiet .
 
-# Python lint: ruff, black (check only) and mypy --strict, the same build that
+# Python lint: ruff, black (check only) and pyrefly, the same build that
 # `nix flake check` and ai-box's system build run (./lint.nix). Files git doesn't
 # track yet aren't in it.
 lint:

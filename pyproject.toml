@@ -26,28 +26,17 @@ max-args = 6
 # pydantic models; ruff can't see their base class.
 "hosts/ai-box/agents/runner/agent_runner/{api_types,config,store}.py" = ["RUF012"]
 
-[tool.mypy]
-python_version = "3.13"
-strict = true
-warn_unused_ignores = true
-plugins = ["pydantic.mypy"]
-mypy_path = "$MYPY_CONFIG_FILE_DIR/hosts/ai-box/agents/runner"
+[tool.pyrefly]
+# Same as sites: strict, Any banned. Known errors: pyrefly-baseline.json.
+preset = "strict"
+python-version = "3.13"
+# Tests import their script by bare name.
+enable-fallback-search-path = true
+# Checked in its own folder, with its own config and baseline.
+project-excludes = ["hosts/ai-box/agents/runner"]
+# Not in the lint environment.
+ignore-missing-imports = ["cv2", "numpy", "torch", "genesis", "gymnasium", "PIL", "asciimatics.*", "magic"]
 
-[tool.pydantic-mypy]
-init_forbid_extra = true
-init_typed = true
-
-# Only installed in the distrobox.
-[[tool.mypy.overrides]]
-module = ["cv2", "numpy", "torch", "genesis", "gymnasium", "PIL"]
-ignore_missing_imports = true
-
-# No type stubs.
-[[tool.mypy.overrides]]
-module = ["asciimatics.*", "magic"]
-ignore_missing_imports = true
-
-# Subclasses untyped asciimatics widgets.
-[[tool.mypy.overrides]]
-module = "tools.file_explorer"
-disallow_subclassing_any = false
+[tool.pyrefly.errors]
+explicit-any = "error"
+implicit-any = "error"
