@@ -157,7 +157,28 @@ in
 
       # Alex's Discord server is private and only for talking to Hermes, so Hermes answers
       # every message there without an @mention.
-      discord.require_mention = false;
+      discord = {
+        require_mention = false;
+        # Hermes may open threads (one per topic) and read the server's messages; nothing else
+        # from the discord tools (no pins, roles or deletes).
+        server_actions = [
+          "create_thread"
+          "fetch_messages"
+          "list_channels"
+        ];
+        # #general: Hermes can't post into a thread it creates, so it writes the thread's
+        # starting context to a file, and a conversation in that thread reads it first.
+        # Threads inherit their parent channel's prompt.
+        channel_prompts."1467314256126148753" = ''
+          A conversation in a thread here is about one topic. If a brief for this thread exists
+          at /var/lib/hermes/workspace/threads/<thread id>.md (the thread id is in the session
+          context), read it before your first answer: Hermes wrote it when it opened the thread,
+          and it holds the topic's state, docs and open questions.
+        '';
+      };
+      # An explicit list opts Discord into its own tools (discord, discord_admin), which are
+      # off by default; the rest is the platform's usual set.
+      platform_toolsets.discord = [ "hermes-discord" ];
 
       # Scheduled jobs only read, check, summarize, and report back: no
       # terminal, files, browser (which carries the vault), or delegation.
