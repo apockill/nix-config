@@ -64,6 +64,12 @@
         ai-box = mkHost ./hosts/ai-box;
       };
 
+      # The Python lint (./lint.nix), for `nix flake check` on either host's platform; ai-box's
+      # system build includes it too.
+      checks = nixpkgs.lib.genAttrs [ "aarch64-linux" "x86_64-linux" ] (system: {
+        python-lint = nixpkgs.legacyPackages.${system}.callPackage ./lint.nix { };
+      });
+
       # Firmware flash script for ai-box, run from an x86_64 machine (NVIDIA's
       # flashing tools are x86_64-only). The firmware and kernel it flashes still
       # run on the Jetson, so this variant of ai-box is cross-compiled from

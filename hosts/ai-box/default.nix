@@ -46,6 +46,10 @@
 
   networking.hostName = "ai-box";
 
+  # The repository's Python lint (../../lint.nix): a lint failure fails the system build. It is
+  # a build-time check, so it runs on the build machine's platform.
+  system.checks = [ inputs.self.checks.${config.nixpkgs.buildPlatform.system}.python-lint ];
+
   zramSwap.enable = true;
 
   # sudo keeps asking for a password, and alex is not a nix trusted-user (that
