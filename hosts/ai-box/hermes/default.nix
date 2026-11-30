@@ -41,11 +41,12 @@ let
     # Gemini API key (backup)
     GOOGLE_API_KEY={{ op://ai-assistant/szznxwsb7suugqxkj5gwo5v6iq/credential }}
 
-    # "Discord bot": token, Alex's user ID (the only allowed user), and the
-    # channel for messages Hermes starts on its own
+    # "Discord bot": token and Alex's user ID (the only allowed user). The home channel, where
+    # messages Hermes starts on its own go, is #general in Alex's server (a channel ID, not a
+    # secret); the vault item's channel_id is the old DM.
     DISCORD_BOT_TOKEN={{ op://ai-assistant/4mwy5sy5dcie5fnlf5jwzxemuy/credential }}
     DISCORD_ALLOWED_USERS={{ op://ai-assistant/4mwy5sy5dcie5fnlf5jwzxemuy/user_id }}
-    DISCORD_HOME_CHANNEL={{ op://ai-assistant/4mwy5sy5dcie5fnlf5jwzxemuy/channel_id }}
+    DISCORD_HOME_CHANNEL=1467314256126148753
 
     # "Cloudflare Tunnel"
     CLOUDFLARE_TUNNEL_TOKEN={{ op://ai-assistant/pb7y4zmd5omz4jq5crf7h3fqsa/token }}
@@ -157,7 +158,34 @@ in
 
       # Alex's Discord server is private and only for talking to Hermes, so Hermes answers
       # every message there without an @mention.
-      discord.require_mention = false;
+      discord = {
+        require_mention = false;
+        # Every discord tool action (threads, messages, channels, pins, roles), so set an
+        # explicit empty value: deep-merge would keep an older allowlist otherwise.
+        server_actions = "";
+        # #general: Hermes can't post into a thread it creates, so it writes the thread's
+        # starting context to a file, and a conversation in that thread reads it first.
+        # Threads inherit their parent channel's prompt.
+        channel_prompts."1467314256126148753" = ''
+          A conversation in a thread here is about one topic. If a brief for this thread exists
+          at /var/lib/hermes/workspace/threads/<thread id>.md (the thread id is in the session
+          context), read it before your first answer: Hermes wrote it when it opened the thread,
+          and it holds the topic's state, docs and open questions.
+        '';
+      };
+      # Alex wants every Hermes-native tool on Discord. An explicit list opts in the ones Hermes
+      # keeps off by default (discord, discord_admin, kanban, stt, video, video_gen, x_search,
+      # context_engine) on top of the platform's usual set; a tool whose provider or key is
+      # missing stays hidden on its own.
+      platform_toolsets.discord = [
+        "hermes-discord"
+        "kanban"
+        "stt"
+        "video"
+        "video_gen"
+        "x_search"
+        "context_engine"
+      ];
 
       # Scheduled jobs only read, check, summarize, and report back: no
       # terminal, files, browser (which carries the vault), or delegation.
