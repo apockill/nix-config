@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+from agent_runner.base import JsonObject, JsonValue
 from agent_runner.limits import (
     LimitNotices,
     active,
@@ -16,7 +17,7 @@ from agent_runner.store import Limit
 
 # claude-agent-acp 0.108's data for a turn refused at the five-hour limit (result-end.js,
 # turnErrorData; the rate limit info is the Claude Agent SDK's SDKRateLimitInfo).
-ADAPTER = {
+ADAPTER: JsonObject = {
     "errorKind": "rate_limit",
     "rateLimit": {
         "status": "rejected",
@@ -41,16 +42,24 @@ def test_a_limit_without_its_info() -> None:
 
 
 def test_other_errors_are_no_limit() -> None:
-    for data in ({"errorKind": "server_error"}, {}, None, "rate_limit", ["rate_limit"]):
+    others: tuple[JsonValue, ...] = (
+        {"errorKind": "server_error"},
+        {},
+        None,
+        "rate_limit",
+        ["rate_limit"],
+    )
+    for data in others:
         assert limit_of(turn_error(data)) is None, data
 
 
 def test_data_of_a_shape_it_cant_read_is_no_limit() -> None:
     # Rather than a guess: the error event keeps the data as it came.
-    for data in (
+    misread: tuple[JsonValue, ...] = (
         {"errorKind": 7},
         {"errorKind": "rate_limit", "rateLimit": {"resetsAt": "7am"}},
-    ):
+    )
+    for data in misread:
         assert turn_error(data) == turn_error(None)
         assert limit_of(turn_error(data)) is None
 

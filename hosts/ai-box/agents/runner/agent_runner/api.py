@@ -8,19 +8,19 @@ import asyncio
 import json
 import sys
 import time
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
 from http import HTTPStatus
-from typing import Annotated, Any
+from typing import Annotated, Protocol, override
 
 from fastapi import Body, FastAPI, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import BeforeValidator
 from pydantic_core import PydanticCustomError, PydanticUseDefault
+from starlette.datastructures import URL
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
-from starlette.types import Message
 
 from .api_types import (
     AgentList,
@@ -36,7 +36,7 @@ from .api_types import (
     StartRequest,
     StopRequest,
 )
-from .base import JsonObject
+from .base import JsonObject, JsonValue
 from .config import HEARTBEAT_SECONDS
 from .errors import RunnerError
 from .events import Event, Heartbeat
@@ -45,8 +45,9 @@ from .runner import Runner, status
 from .session import Session
 
 DOCS = "see agents/runner/agent_runner/api_types.py"
-# Where server.py's protocol puts the calling process's pid (the socket's SO_PEERCRED).
-PEER_PID = "agent_runner.peer_pid"
+# The scope's extension in which server.py's protocol gives the calling process's pid (the
+# socket's SO_PEERCRED).
+PEER_PID = "agent_runner.peer"
 
 
 def error(message: str, code: int, resets_at: float | None = None) -> Response:
@@ -69,19 +70,28 @@ Whole = Annotated[int, Query(ge=0), BeforeValidator(_whole)]
 Flag = Annotated[bool, BeforeValidator(lambda v: v in ("1", "true", "yes"))]
 
 
-def fails(*codes: int, streams: bool = False) -> dict[int | str, dict[str, Any]]:
+class Asked(Protocol):
+    """What an error answer reads of a request."""
+
+    @property
+    def method(self) -> str: ...
+
+    @property
+    def url(self) -> URL: ...
+
+
+def fails(*codes: int, streams: bool = False) -> dict[int | str, dict[str, object]]:
     """A route's error answers for the schema: its own statuses, 403 (`admit`), and the rest."""
     # A stream's errors are JSON too (FastAPI would list a model under the route's media type).
     json_ref = {"schema": {"$ref": "#/components/schemas/ErrorBody"}}
-    err: dict[str, Any] = (
+    err: dict[str, object] = (
         {"content": {"application/json": json_ref}} if streams else {"model": ErrorBody}
     )
+    ndjson: dict[str, object] = {
+        "description": "NDJSON: an Event per line, and heartbeats"
+    }
     return {
-        **(
-            {200: {"description": "NDJSON: an Event per line, and heartbeats"}}
-            if streams
-            else {}
-        ),
+        **({200: ndjson} if streams else {}),
         **{code: err for code in (*codes, 403)},
         "default": {**err, "description": "a 500, or the agent's 429, 502, 504"},
     }
@@ -197,10 +207,9 @@ class Api:
 
         return app
 
-    def admit(self, request: Request) -> None:
+    def admit(self, scope: Mapping[str, object]) -> None:
         """RunnerError 403 for a caller inside a session that may not use the runner."""
-        pid = request.scope.get(PEER_PID)
-        self.runner.admit(pid if isinstance(pid, int) else None)
+        self.runner.admit(peer_pid(scope))
 
     async def events(
         self, session: Session | None, since: int, follow: bool
@@ -227,7 +236,7 @@ class Api:
                     yield line(event)
 
     @staticmethod
-    async def http_error(request: Request, exc: Exception) -> Response:
+    async def http_error(request: Asked, exc: Exception) -> Response:
         assert isinstance(exc, HTTPException)
         if exc.status_code == HTTPStatus.NOT_FOUND:
             return error(f"no {request.method} {request.url.path}; {DOCS}", 404)
@@ -237,10 +246,19 @@ class Api:
         )
 
 
-Handler = Callable[[Request], Coroutine[Any, Any, Response]]
+# pyrefly: ignore[explicit-any]  # Starlette's Request: its state type is bound by Any
+Handler = Callable[[Request], Coroutine[object, None, Response]]
 
 
-def guarded(admit: Callable[[Request], None]) -> type[APIRoute]:
+def peer_pid(scope: Mapping[str, object]) -> int | None:
+    """The calling process's pid, from server.py's extension of the scope."""
+    extensions = scope.get("extensions")
+    peer = extensions.get(PEER_PID) if isinstance(extensions, dict) else None
+    pid = peer.get("pid") if isinstance(peer, dict) else None
+    return pid if isinstance(pid, int) else None
+
+
+def guarded(admit: Callable[[Mapping[str, object]], None]) -> type[APIRoute]:
     """Routes for callers `admit` lets in (before their body is read), whose failures are
     answers: RunnerError with its status, a body or parameter that doesn't fit a 400 naming the
     field, anything else a 500 (logged). Answered here rather than by an exception handler, which
@@ -248,13 +266,16 @@ def guarded(admit: Callable[[Request], None]) -> type[APIRoute]:
     reset)."""
 
     class Guarded(APIRoute):
+        @override
+        # pyrefly: ignore[explicit-any]  # Starlette's Request: its state type is bound by Any
         def get_route_handler(self) -> Handler:
             handler = super().get_route_handler()
             reads_body = self.body_field is not None
 
+            # pyrefly: ignore[explicit-any]  # Starlette's Request: its state type is bound by Any
             async def run(request: Request) -> Response:
                 try:
-                    admit(request)
+                    admit(request.scope)
                     return await handler(
                         await as_json(request) if reads_body else request
                     )
@@ -274,13 +295,14 @@ def guarded(admit: Callable[[Request], None]) -> type[APIRoute]:
     return Guarded
 
 
+# pyrefly: ignore[explicit-any]  # Starlette's Request: its state type is bound by Any
 async def as_json(request: Request) -> Request:
     """The request, its body a JSON object (an empty body `{}`) and said to be one whatever its
     Content-Type: FastAPI would read only application/json and answer bad JSON its own way.
     """
     raw = await request.body()
     try:
-        body = json.loads(raw) if raw else {}
+        body: JsonValue = json.loads(raw) if raw else {}
     except ValueError as e:
         raise RunnerError(f"the body isn't JSON: {e}") from e
     if not isinstance(body, dict):
@@ -291,7 +313,7 @@ async def as_json(request: Request) -> Request:
         "headers": [*headers, (b"content-type", b"application/json")],
     }
 
-    async def receive() -> Message:
+    async def receive() -> dict[str, object]:
         return {"type": "http.request", "body": raw or b"{}", "more_body": False}
 
     return Request(scope, receive)

@@ -83,7 +83,7 @@ def disk_percent(mount: Path) -> float:
 
 def disk_usage(devices: list[list[Path]]) -> list[Usage]:
     """Measure each device once, at the first of its mount points that can be read."""
-    usages = []
+    usages: list[Usage] = []
     for points in devices:
         for point in points:
             try:

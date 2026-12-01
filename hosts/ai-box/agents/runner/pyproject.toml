@@ -1,6 +1,6 @@
 # The agent runner as a Python package (agent_runner/), built by default.nix. The build runs the
-# type check (mypy --strict on the package) and the tests (tests/), so a failure fails the system
-# build. The repository's own pyproject.toml has the lint settings (ruff reads it from here too).
+# type check (pyrefly) and the tests (tests/), so a failure fails the system build. The
+# repository's own pyproject.toml has the lint settings (ruff reads it from here too).
 # Its libraries come from nixpkgs (default.nix), at the versions this flake pins.
 
 [build-system]
@@ -23,12 +23,15 @@ packages = ["agent_runner"]
 [tool.black]
 target-version = ["py313"]
 
-[tool.mypy]
-python_version = "3.13"
-disallow_untyped_defs = true
-warn_unused_ignores = true
-plugins = ["pydantic.mypy"]
+[tool.pyrefly]
+# Same as the repo root.
+preset = "strict"
+python-version = "3.13"
+# Tests import their helpers by bare name.
+enable-fallback-search-path = true
+# setuptools' copy of the package during the build.
+project-excludes = ["build"]
 
-[tool.pydantic-mypy]
-init_forbid_extra = true
-init_typed = true
+[tool.pyrefly.errors]
+explicit-any = "error"
+implicit-any = "error"

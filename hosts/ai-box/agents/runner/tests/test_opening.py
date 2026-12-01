@@ -9,6 +9,7 @@ import pytest
 from agent_runner.config import AgentSpec
 from agent_runner.errors import RunnerError
 from agent_runner.opening import Wanted, open_session
+from conftest import dig
 from fakes import SPEC, Peer, fake_log, odd, opener, run
 
 
@@ -23,7 +24,8 @@ def test_a_new_session_with_mode_and_model(tmp_path: Path) -> None:
         sid = opened.session_id
         assert opened.transcript == f"/t/{sid}.jsonl"
         assert peer.created == [(sid, f"/t/{sid}.jsonl")]
-        assert opened.init.agent_info.name == "fake"
+        info = opened.init.agent_info
+        assert info is not None and info.name == "fake"
         log = fake_log(tmp_path)
         assert [m["method"] for m in log] == [
             "initialize",
@@ -32,10 +34,13 @@ def test_a_new_session_with_mode_and_model(tmp_path: Path) -> None:
             "session/set_model",
         ]
         init = log[0]["params"]
-        assert init["protocolVersion"] == 1
-        assert init["clientInfo"] == {"name": "ai-box agent-runner", "version": "1"}
+        assert dig(init, "protocolVersion") == 1
+        assert dig(init, "clientInfo") == {
+            "name": "ai-box agent-runner",
+            "version": "1",
+        }
         # The client offers form elicitation, so Claude keeps AskUserQuestion.
-        assert init["clientCapabilities"]["elicitation"] == {"form": {}}
+        assert dig(init, "clientCapabilities", "elicitation") == {"form": {}}
         assert log[1]["params"] == {
             "cwd": str(tmp_path),
             "mcpServers": [],
@@ -109,7 +114,7 @@ def test_load_replays_history_muted(tmp_path: Path) -> None:
         assert peer.muted == [True, False]
         [history] = [m for m in peer.seen if m["method"] == "session/update"]
         assert history["muted"] is True
-        assert history["params"]["update"]["content"]["text"] == "history"
+        assert dig(history, "params", "update", "content", "text") == "history"
         await agent.terminate()
 
     run(test)

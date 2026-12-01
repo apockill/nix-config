@@ -9,14 +9,15 @@ Claude's token in the environment (its pass_env), agy's token file in ~/.gemini.
 
 from __future__ import annotations
 
-import json
 import os
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 
 import pytest
-from conftest import Service, wait_for
+from agent_runner.api_types import SessionStatus
+from agent_runner.config import Config
+from agent_runner.events import QuestionAsked
+from conftest import Service, dig, wait_for
 
 LIVE = os.environ.get("AGENT_RUNNER_LIVE_AGENTS")
 CLAUDE_MODEL = os.environ.get("AGENT_RUNNER_LIVE_CLAUDE_MODEL", "haiku")
@@ -31,20 +32,20 @@ pytestmark = pytest.mark.skipif(
 
 def live_service(tmp_path: Path, agent: str) -> Service:
     assert LIVE
-    agents: dict[str, Any] = json.loads(Path(LIVE).read_text())
-    spec = agents["agents"].get(agent)
+    agents = Config.load(Path(LIVE))
+    spec = agents.agents.get(agent)
     if spec is None:
         pytest.skip(f"the agents file has no {agent}")
-    if missing := [k for k in spec.get("pass_env", []) if not os.environ.get(k)]:
+    if missing := [k for k in spec.pass_env if not os.environ.get(k)]:
         pytest.skip(f"no sign-in for {agent}: {', '.join(missing)} isn't set")
     # The session's scratch folder isn't marked trusted in the real .claude.json.
-    spec.pop("claude_trust_file", None)
+    spec = spec.model_copy(update={"claude_trust_file": None})
     service = Service(
         tmp_path,
         {
             "default": agent,
-            "agents": {agent: spec},
-            "refused_env": agents.get("refused_env", []),
+            "agents": {agent: spec.model_dump(mode="json", exclude_none=True)},
+            "refused_env": [*agents.refused_env],
         },
     )
     service.start()
@@ -67,12 +68,19 @@ def antigravity(tmp_path: Path) -> Iterator[Service]:
     service.stop()
 
 
-def idle(service: Service, name: str) -> dict[str, Any]:
-    result: dict[str, Any] = wait_for(
-        lambda: (s := service.status(name))["state"] in ("idle", "failed") and s,
-        TURN_SECONDS,
-    )
-    assert result["state"] == "idle", result["reason"]
+def settled(service: Service, name: str, *states: str) -> SessionStatus:
+    """The session once it's in one of `states`, or failed."""
+
+    def reached() -> SessionStatus | None:
+        s = service.status(name)
+        return s if s.state in (*states, "failed") else None
+
+    return wait_for(reached, TURN_SECONDS)
+
+
+def idle(service: Service, name: str) -> SessionStatus:
+    result = settled(service, name, "idle")
+    assert result.state == "idle", result.reason
     return result
 
 
@@ -82,7 +90,7 @@ def test_claude_haiku_runs_a_turn_and_takes_a_message(claude: Service) -> None:
         "Reply with exactly LIVE-ONE and nothing else.",
         model=CLAUDE_MODEL,
     )
-    assert "LIVE-ONE" in idle(claude, "live-claude")["last_message"]
+    assert "LIVE-ONE" in idle(claude, "live-claude").last_message
     sent = claude.call(
         "POST",
         "/v1/sessions/live-claude/send",
@@ -90,11 +98,9 @@ def test_claude_haiku_runs_a_turn_and_takes_a_message(claude: Service) -> None:
     )
     assert sent == {"delivery": "sent"}
     done = idle(claude, "live-claude")
-    assert "LIVE-TWO" in done["last_message"]
-    assert done["transcript"] and Path(done["transcript"]).exists()
-    assert (
-        claude.call("POST", "/v1/sessions/live-claude/stop", {})["state"] == "stopped"
-    )
+    assert "LIVE-TWO" in done.last_message
+    assert done.transcript and Path(done.transcript).exists()
+    assert claude.client.stop("live-claude").state == "stopped"
 
 
 def test_claude_asks_a_question_that_parks_until_answered(claude: Service) -> None:
@@ -104,27 +110,25 @@ def test_claude_asks_a_question_that_parks_until_answered(claude: Service) -> No
         " Red and Blue. Then reply with exactly COLOUR-<my answer in capitals>.",
         model=CLAUDE_MODEL,
     )
-    s: dict[str, Any] = wait_for(
-        lambda: (s := claude.status("live-question"))["state"] in ("waiting", "failed")
-        and s,
-        TURN_SECONDS,
-    )
-    assert s["state"] == "waiting", s["reason"]
-    [asked] = s["pending"]
-    assert asked["kind"] == "question"
+    s = settled(claude, "live-question", "waiting")
+    assert s.state == "waiting", s.reason
+    [asked] = s.pending
+    assert isinstance(asked.body, QuestionAsked)
     # The question, then Claude's free-text "Other" field (question_0_custom).
-    field = next(iter(asked["schema"]["properties"]))
+    properties = dig(asked.body.schema_, "properties")
+    assert isinstance(properties, dict)
+    field = next(iter(properties))
     claude.call(
         "POST",
-        f"/v1/sessions/live-question/requests/{asked['request_id']}",
+        f"/v1/sessions/live-question/requests/{asked.body.request_id}",
         {"action": "accept", "content": {field: "Blue"}},
     )
-    assert "COLOUR-BLUE" in idle(claude, "live-question")["last_message"]
+    assert "COLOUR-BLUE" in idle(claude, "live-question").last_message
 
 
 def test_antigravity_flash_runs_a_turn(antigravity: Service) -> None:
     antigravity.start_session(
         "live-agy", "Reply with exactly LIVE-AGY and nothing else.", model=AGY_MODEL
     )
-    assert "LIVE-AGY" in idle(antigravity, "live-agy")["last_message"]
+    assert "LIVE-AGY" in idle(antigravity, "live-agy").last_message
     antigravity.call("POST", "/v1/sessions/live-agy/stop", {})

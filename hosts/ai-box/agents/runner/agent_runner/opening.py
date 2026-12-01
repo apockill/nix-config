@@ -64,9 +64,9 @@ async def open_session(
     """
     me = Implementation(name="ai-box agent-runner", version=VERSION)
     hello = InitializeRequest(
-        protocol_version=PROTOCOL_VERSION,
-        client_capabilities=CAPABILITIES,
-        client_info=me,
+        protocolVersion=PROTOCOL_VERSION,
+        clientCapabilities=CAPABILITIES,
+        clientInfo=me,
     )
     init = await agent.setup(M["initialize"], hello, InitializeResponse)
     caps = init.agent_capabilities or AgentCapabilities()
@@ -75,12 +75,12 @@ async def open_session(
     if session_id := wanted.resume or "":
         if caps.session_capabilities and caps.session_capabilities.resume is not None:
             again = ResumeSessionRequest(
-                cwd=cwd, session_id=session_id, mcp_servers=[], field_meta=meta
+                cwd=cwd, sessionId=session_id, mcpServers=[], _meta=meta
             )
             setup = await agent.setup(M["session_resume"], again, ResumeSessionResponse)
         elif caps.load_session:
             load = LoadSessionRequest(
-                cwd=cwd, session_id=session_id, mcp_servers=[], field_meta=meta
+                cwd=cwd, sessionId=session_id, mcpServers=[], _meta=meta
             )
             mute(True)
             try:
@@ -90,13 +90,13 @@ async def open_session(
         else:
             raise RunnerError(f"{wanted.agent} can't resume a session over ACP")
     else:
-        new = NewSessionRequest(cwd=cwd, mcp_servers=[], field_meta=meta)
+        new = NewSessionRequest(cwd=cwd, mcpServers=[], _meta=meta)
         setup = await agent.setup(M["session_new"], new, NewSessionResponse)
         session_id = setup.session_id
     transcript = transcript_path(spec.transcript, session_id, cwd)
     created(session_id, transcript)
     if mode := wanted.mode or spec.mode:
-        set_mode = SetSessionModeRequest(session_id=session_id, mode_id=mode)
+        set_mode = SetSessionModeRequest(sessionId=session_id, modeId=mode)
         await agent.setup(M["session_set_mode"], set_mode, SetSessionModeResponse)
     if wanted.model:
         choice = choose_model(wanted.agent, setup, session_id, wanted.model)

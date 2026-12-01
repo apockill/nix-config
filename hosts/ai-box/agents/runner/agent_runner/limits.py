@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .base import JsonValue
 from .config import UNKNOWN_LIMIT_NOTICE_SECONDS
 from .store import Limit
 
@@ -38,7 +38,7 @@ class TurnErrorData(BaseModel):
     rate_limit: RateLimitInfo | None = Field(default=None, alias="rateLimit")
 
 
-def turn_error(data: Any) -> TurnErrorData:
+def turn_error(data: JsonValue) -> TurnErrorData:
     """The error data's kind and limit; nothing, for data of another shape (it stays in the
     error event as it came)."""
     try:

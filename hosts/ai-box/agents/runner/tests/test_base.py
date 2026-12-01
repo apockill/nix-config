@@ -22,13 +22,14 @@ def test_strict_refuses_unknown_fields_and_coercion() -> None:
     assert (
         Thing.model_validate({"name": "a", "ratio": 1}).ratio == 1.0
     )  # int is a number
-    for bad, where in (
+    cases: tuple[tuple[JsonObject, str], ...] = (
         ({"name": "a", "more": 1}, "more"),
         ({"name": 1}, "name"),
         ({"name": "a", "count": "3"}, "count"),
         ({"name": "a", "count": True}, "count"),
         ({}, "name"),
-    ):
+    )
+    for bad, where in cases:
         with pytest.raises(ValidationError) as caught:
             Thing.model_validate(bad)
         assert describe(caught.value).startswith(f"{where}: ")
@@ -37,11 +38,11 @@ def test_strict_refuses_unknown_fields_and_coercion() -> None:
 def test_strict_is_frozen_and_strict_mutable_checks_assignments() -> None:
     thing = Thing(name="a")
     with pytest.raises(ValidationError):
-        thing.name = "b"  # type: ignore[misc]
+        thing.name = "b"  # pyrefly: ignore[read-only]  # what the test checks
     changing = Changing()
     changing.count = 2
     with pytest.raises(ValidationError):
-        changing.count = "3"  # type: ignore[assignment]
+        changing.count = "3"  # pyrefly: ignore[bad-assignment]  # what the test checks
 
 
 def test_json_values_are_checked_as_json() -> None:

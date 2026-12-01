@@ -136,10 +136,10 @@ def reply_to(pending: Pending, body: JsonObject) -> Reply:
                     outcome=DeniedOutcome(outcome="cancelled")
                 )
             ids = [o.option_id for o in asked.options]
-            if p.option_id not in ids:
+            if p.option_id is None or p.option_id not in ids:
                 raise RunnerError(f"option_id must be one of {', '.join(ids)}")
             return RequestPermissionResponse(
-                outcome=AllowedOutcome(outcome="selected", option_id=p.option_id)
+                outcome=AllowedOutcome(outcome="selected", optionId=p.option_id)
             )
         q = QuestionAnswer.model_validate(body)
     except ValidationError as e:

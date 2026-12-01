@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import premerge
 import pytest
@@ -30,7 +29,7 @@ bool is_filament_extruder_override_key(const std::string &opt_key)
     def = this->add("filament_extruder_variant", coStrings);
     def = this->add_nullable("long_retractions_when_ec", coBools);
 """
-EXPORTED = {
+EXPORTED: premerge.Preset = {
     "filament_type": ["PLA"],
     "long_retractions_when_ec": ["0"],
     "filament_extruder_variant": ["Direct Drive Standard"],
@@ -54,7 +53,7 @@ ROOT_DEFAULTS = {
 
 def write_tree(
     root: Path,
-    filaments: dict[str, dict[str, Any]],
+    filaments: dict[str, premerge.Preset],
     subdir: dict[str, str] | None = None,
 ) -> Path:
     """A profiles dir with BBL.json, BBL/filament/* and one machine preset with an include."""
@@ -94,10 +93,13 @@ TEMPLATE = {
 
 
 def run(
-    tmp_path: Path, filaments: dict[str, dict[str, Any]], **kw: Any
-) -> tuple[Path, dict[str, Any]]:
-    profiles = write_tree(tmp_path, filaments, kw.pop("subdir", None))
-    (tmp_path / "defaults.json").write_text(json.dumps(kw.pop("exported", EXPORTED)))
+    tmp_path: Path,
+    filaments: dict[str, premerge.Preset],
+    subdir: dict[str, str] | None = None,
+    exported: premerge.Preset = EXPORTED,
+) -> tuple[Path, premerge.Report]:
+    profiles = write_tree(tmp_path, filaments, subdir)
+    (tmp_path / "defaults.json").write_text(json.dumps(exported))
     (tmp_path / "Preset.cpp").write_text(PRESET_CPP)
     (tmp_path / "PrintConfig.cpp").write_text(PRINT_CONFIG_CPP)
     out = tmp_path / "out"
@@ -116,11 +118,12 @@ def run(
         str(tmp_path / "PrintConfig.cpp"),
     ]
     premerge.main(args)
-    return out / "BBL", json.loads((out / "premerge-report.json").read_text())
+    report: premerge.Report = json.loads((out / "premerge-report.json").read_text())
+    return out / "BBL", report
 
 
-def load(bbl: Path, sub: str) -> dict[str, Any]:
-    result: dict[str, Any] = json.loads((bbl / "filament" / f"{sub}.json").read_text())
+def load(bbl: Path, sub: str) -> premerge.Preset:
+    result: premerge.Preset = json.loads((bbl / "filament" / f"{sub}.json").read_text())
     return result
 
 
@@ -267,12 +270,12 @@ def test_keys_outside_the_filament_options_are_dropped(tmp_path: Path) -> None:
     ] == ["wall_loops"]
 
 
-def resolve(bbl: Path, name: str) -> dict[str, Any]:
+def resolve(bbl: Path, name: str) -> premerge.Preset:
     """orca-slicer-api's inherits walk (profile-resolver.js resolveProfile): parent below child."""
     files = {p.stem: p for p in (bbl / "filament").rglob("*.json")}
-    current: dict[str, Any] = json.loads(files[name].read_text())
-    while current.get("inherits"):
-        parent = json.loads(files[current["inherits"]].read_text())
+    current: premerge.Preset = json.loads(files[name].read_text())
+    while isinstance(inherits := current.get("inherits"), str) and inherits:
+        parent: premerge.Preset = json.loads(files[inherits].read_text())
         current = {**parent, **current, "inherits": parent.get("inherits", "")}
     return current
 
@@ -366,7 +369,7 @@ def test_a_chains_root_carries_every_filament_setting_at_its_default(
     ],
 )
 def test_fails_loudly(
-    tmp_path: Path, filaments: dict[str, dict[str, Any]], message: str
+    tmp_path: Path, filaments: dict[str, premerge.Preset], message: str
 ) -> None:
     exported = {k: v for k, v in EXPORTED.items() if k != "filament_notes"}
     with pytest.raises(premerge.PremergeError, match=message):

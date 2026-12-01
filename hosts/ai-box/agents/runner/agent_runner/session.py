@@ -9,7 +9,7 @@ from collections import defaultdict, deque
 from collections.abc import Coroutine
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import override
 
 from acp.exceptions import RequestError
 from acp.schema import InitializeResponse
@@ -81,24 +81,29 @@ class Session(Turns):
         return self.services.config.agents[self.record.agent]
 
     @property
+    @override
     def alive(self) -> bool:
         return bool(self.agent and self.agent.running)
 
     @property
+    @override
     def agent_session(self) -> str:
         assert self.record.agent_session_id, "the session has no agent session yet"
         return self.record.agent_session_id
 
+    @override
     def save(self) -> None:
         self.record.updated_at = time.time()
         self.files.save(self.record)
 
+    @override
     def emit(self, body: Body) -> Event:
         event = self.services.bus.publish(self.name, self.files, body)
         self.last_event_at = event.ts
         return event
 
-    def spawn(self, coro: Coroutine[Any, Any, None]) -> None:
+    @override
+    def spawn(self, coro: Coroutine[object, None, None]) -> None:
         task = asyncio.create_task(coro)
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
@@ -112,6 +117,7 @@ class Session(Turns):
         self.save()
         self.emit(StateChanged(state=state, reason=reason))
 
+    @override
     def settle_state(self) -> None:
         """running, waiting, limited or idle, from what's open."""
         if self.record.state in ENDED or not self.alive:
@@ -126,6 +132,7 @@ class Session(Turns):
         else:
             self.set_state("idle")
 
+    @override
     async def fail(self, reason: str) -> None:
         """Failing loudly: the state says why, Alex is told, the agent ends."""
         self.set_state("failed", reason)
@@ -136,6 +143,7 @@ class Session(Turns):
         if self.agent:
             await self.agent.terminate()
 
+    @override
     def tell_alex(self, message: str) -> None:
         self.services.notifier.notify(message, self.notified)
 
@@ -145,6 +153,7 @@ class Session(Turns):
         self.record.notify_error = None if outcome.ok else f"{outcome.error}"
         self.save()
 
+    @override
     def parked(self, event: Event) -> None:
         """A request parked: Alex is told if nobody answers it in parked_notify_seconds."""
         self.spawn(self.unanswered(event, self.services.config.parked_notify_seconds))
@@ -164,6 +173,7 @@ class Session(Turns):
             f" agent answer {self.name} {request_id} ...)"
         )
 
+    @override
     def explain(self, error: BaseException, doing: str) -> str:
         if isinstance(error, RequestError) and error.code == AUTH_REQUIRED:
             said = self.last_text.strip()
@@ -175,6 +185,7 @@ class Session(Turns):
         return f"{doing}: {error}" + (f" (agent stderr: {tail})" if tail else "")
 
     # Connecting
+    @override
     async def open(self, resume: str | None) -> None:
         """Start the agent and create (or resume) its session; `failed` with the reason if not."""
         async with self.open_lock:

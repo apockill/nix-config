@@ -15,6 +15,7 @@ from agent_runner.agent import AgentExited, AgentProcess, agent_env
 from agent_runner.config import AgentSpec
 from agent_runner.errors import RunnerError
 from agent_runner.opening import Wanted
+from conftest import dig
 from fakes import HELLO, Peer, fake_log, odd, opener, run, until
 
 # --- The environment ---------------------------------------------------------------------------
@@ -152,7 +153,7 @@ def test_a_prompt_and_the_agents_notifications_in_order(tmp_path: Path) -> None:
         assert result.stop_reason == "end_turn"
         # The update the agent sent before its answer was seen before the answer came back.
         [update] = [m for m in peer.seen if m["method"] == "session/update"]
-        assert update["params"]["update"]["content"]["text"] == "echo: hello"
+        assert dig(update, "params", "update", "content", "text") == "echo: hello"
         prompt = fake_log(tmp_path)[-1]
         assert prompt["params"] == {
             "sessionId": opened.session_id,

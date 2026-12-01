@@ -138,7 +138,7 @@ def choose_model(
         return ModelChoice(
             AGENT_METHODS["session_set_config_option"],
             SetSessionConfigOptionSelectRequest(
-                session_id=session_id, config_id=option.id, value=model
+                sessionId=session_id, configId=option.id, value=model
             ),
             SetSessionConfigOptionResponse,
         )
@@ -150,7 +150,7 @@ def choose_model(
             )
         return ModelChoice(
             AGENT_METHODS["session_set_model"],
-            SetSessionModelRequest(session_id=session_id, model_id=model),
+            SetSessionModelRequest(sessionId=session_id, modelId=model),
             SetSessionModelResponse,
         )
     raise RunnerError(f"{agent} offers no model choice over ACP")

@@ -25,7 +25,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
 BIN = "/etc/profiles/per-user/hermes/bin"
 ENV = {
@@ -48,7 +48,52 @@ REST_TOL_DEG = 3.0
 MSG_CHARS = 200
 
 
-def box_json(*args: str) -> Any:
+# The fields of `box lab-arm ... --json`'s answers read here; any of them may be missing.
+class Stamped(TypedDict, total=False):
+    """An alert, move or event: when it happened, as `t` (epoch) or `at` (ISO)."""
+
+    t: float
+    at: str
+
+
+class Alert(Stamped, total=False):
+    kind: str
+    msg: str
+    also: list[Alert]
+
+
+class Move(Stamped, total=False):
+    state: str
+
+
+class Event(Stamped, total=False):
+    msg: str
+
+
+class Bus(TypedDict, total=False):
+    state: str
+    gripper: str
+
+
+class ArmState(TypedDict, total=False):
+    connection: str
+    power: int | None
+    bus: Bus
+    angles: list[float]
+    connected_for_s: float
+    move: Move | None
+
+
+class Answer(TypedDict, total=False):
+    """The answer of `state`, `alerts`, `rest` or `events`, each with its own key."""
+
+    state: ArmState
+    alert: Alert | None
+    firmware_deg: list[float]
+    events: list[Event]
+
+
+def box_json(*args: str) -> Answer:
     r = subprocess.run(
         [f"{BIN}/box", "lab-arm", *args, "--json"],
         cwd=SITES,
@@ -60,24 +105,26 @@ def box_json(*args: str) -> Any:
     )
     if r.returncode != 0:
         raise RuntimeError(f"box lab-arm {' '.join(args)}: {r.stderr.strip()[:300]}")
-    return json.loads(r.stdout)
+    answer: Answer = json.loads(r.stdout)
+    return answer
 
 
 def stamp(t: float) -> str:
     return time.strftime("%m-%d %H:%M", time.localtime(t))
 
 
-def epoch(entry: dict[str, Any]) -> float | None:
+def epoch(entry: Stamped) -> float | None:
     """When an alert or event happened: its `t`, else its `at` (ISO with offset)."""
-    if isinstance(entry.get("t"), (int, float)):
-        return float(entry["t"])
+    t = entry.get("t")
+    if isinstance(t, (int, float)):
+        return float(t)
     try:
         return datetime.strptime(entry["at"], "%Y-%m-%dT%H:%M:%S%z").timestamp()
     except (KeyError, TypeError, ValueError):
         return None
 
 
-def alert_line(alert: dict[str, Any] | None) -> str:
+def alert_line(alert: Alert | None) -> str:
     if not alert:
         return "alert: none"
     t = epoch(alert)
@@ -100,7 +147,7 @@ def away_from_rest(angles: list[float], rest_deg: list[float]) -> list[str]:
     ]
 
 
-def still_since(st: dict[str, Any], now: float) -> float | None:
+def still_since(st: ArmState, now: float) -> float | None:
     """Since when the arm hasn't moved: its last move's start, or lab-arm's link coming up
     if it made none since. None while a move runs."""
     move = st.get("move") or {}
@@ -112,7 +159,7 @@ def still_since(st: dict[str, Any], now: float) -> float | None:
     return now - float(st.get("connected_for_s") or 0.0)
 
 
-def last_release(events: list[dict[str, Any]]) -> float | None:
+def last_release(events: list[Event]) -> float | None:
     """When the arm was last released at its rest (its ARM-70 event)."""
     times = [
         epoch(e)
@@ -123,9 +170,9 @@ def last_release(events: list[dict[str, Any]]) -> float | None:
 
 
 def arm_line(
-    st: dict[str, Any],
+    st: ArmState,
     rest_deg: list[float],
-    events: list[dict[str, Any]],
+    events: list[Event],
     stretch: str | None,
     now: float,
 ) -> str:

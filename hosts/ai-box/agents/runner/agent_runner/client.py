@@ -6,7 +6,6 @@ import json
 import urllib.parse
 from collections.abc import Iterator
 from http import HTTPStatus
-from typing import Any
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -20,7 +19,7 @@ from .api_types import (
     SessionStatus,
     StartRequest,
 )
-from .base import JsonObject
+from .base import JsonObject, JsonValue
 from .events import Event, Heartbeat, decode_streamed
 
 
@@ -92,7 +91,7 @@ class Client:
             )
         return ClientError(f"can't reach the runner at {self.socket_path}: {e}")
 
-    def call(self, method: str, path: str, body: JsonObject | None = None) -> Any:
+    def call(self, method: str, path: str, body: JsonObject | None = None) -> JsonValue:
         """One call; its answer as JSON. ClientError with the runner's message if it refused."""
         response = self._request(method, path, body)
         if response.status_code >= HTTPStatus.MULTIPLE_CHOICES:

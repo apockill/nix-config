@@ -26,22 +26,25 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any
+
+# JSON as `json` reads and writes it; the fake has only the standard library.
+type Json = dict[str, Json] | list[Json] | str | int | float | bool | None
+type RpcId = int | str
 
 lock = threading.Lock()
-answers: dict[int, Any] = {}
+answers: dict[RpcId, dict[str, Json]] = {}
 answered = threading.Condition(lock)
 request_ids = itertools.count(1000)
 cancelled = threading.Event()
 
 
-def send(msg: dict[str, Any]) -> None:
+def send(msg: dict[str, Json]) -> None:
     with lock:
         sys.stdout.write(json.dumps(msg) + "\n")
         sys.stdout.flush()
 
 
-def update(session: str, upd: dict[str, Any]) -> None:
+def update(session: str, upd: dict[str, Json]) -> None:
     send(
         {
             "jsonrpc": "2.0",
@@ -66,7 +69,7 @@ def next_request_id() -> int:
         return next(request_ids)
 
 
-def ask(method: str, params: dict[str, Any]) -> Any:
+def ask(method: str, params: dict[str, Json]) -> dict[str, Json]:
     """A request to the client; waits for its answer (its result, or its error)."""
     rid = next_request_id()
     send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
@@ -108,19 +111,23 @@ def call_runner(sock: str, path: str, escaped: bool) -> str:
         return f.read().strip()
 
 
-def turn_error(rid: Any, message: str, data: dict[str, Any]) -> None:
-    error = {"code": -32603, "message": f"Internal error: {message}", "data": data}
+def turn_error(rid: RpcId, message: str, data: dict[str, Json]) -> None:
+    error: dict[str, Json] = {
+        "code": -32603,
+        "message": f"Internal error: {message}",
+        "data": data,
+    }
     send({"jsonrpc": "2.0", "id": rid, "error": error})
 
 
-def turn(rid: Any, session: str, text: str) -> None:
+def turn(rid: RpcId, session: str, text: str) -> None:
     def done(reason: str = "end_turn") -> None:
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": reason}})
 
     scripted = [line[6:] for line in text.splitlines() if line.startswith("fake: ")]
     text = scripted[-1] if scripted else text
     if text.startswith("limit"):
-        data: dict[str, Any] = {"errorKind": "rate_limit"}
+        data: dict[str, Json] = {"errorKind": "rate_limit"}
         if text != "limit-unknown":
             data["rateLimit"] = {
                 "status": "rejected",
@@ -256,7 +263,7 @@ def turn(rid: Any, session: str, text: str) -> None:
     done()
 
 
-def model_option(current: str) -> dict[str, Any]:
+def model_option(current: str) -> dict[str, Json]:
     """Claude's way to offer models: a select config option of category "model"."""
     return {
         "id": "model",
@@ -285,7 +292,7 @@ def main() -> None:
                 answered.notify_all()
             continue
         if method == "initialize":
-            meta = (
+            meta: Json = (
                 {"steering": {"supported": True}}
                 if os.environ.get("FAKE_STEERING")
                 else None
@@ -319,7 +326,7 @@ def main() -> None:
                     }
                 )
                 continue
-            result: dict[str, Any] = {"sessionId": str(uuid.uuid4())}
+            result: dict[str, Json] = {"sessionId": str(uuid.uuid4())}
             if os.environ.get("FAKE_CONFIG_MODEL"):
                 result["configOptions"] = [model_option("big")]
             else:

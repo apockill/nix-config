@@ -1,4 +1,4 @@
-# The repository's Python lint as a build: ruff, black (check only) and mypy over every .py file,
+# The repository's Python lint as a build: ruff, black (check only) and pyrefly over every .py file,
 # with the settings in ./pyproject.toml and the tools from this flake's nixpkgs. It is a flake
 # check (`nix flake check`, `just lint`) and one of ai-box's system.checks, so a lint failure
 # fails ai-box's system build.
@@ -8,12 +8,12 @@
   python3,
   ruff,
   black,
+  pyrefly,
 }:
 let
-  # mypy reads the types of the libraries the code imports: the agent runner's (pydantic also
-  # provides the mypy plugin pyproject.toml names) and pytest's, for the tests.
+  # pyrefly reads the types of the libraries the code imports, from this Python: the agent
+  # runner's and pytest's, for the tests.
   python = python3.withPackages (ps: [
-    ps.mypy
     ps.pytest
     ps.agent-client-protocol
     ps.pydantic
@@ -33,6 +33,7 @@ runCommand "python-lint"
       python
       ruff
       black
+      pyrefly
     ];
   }
   ''
@@ -41,10 +42,11 @@ runCommand "python-lint"
     export HOME=$TMPDIR
     ruff check --no-cache .
     black --check .
-    # One mypy run per directory: several standalone scripts share a module name (monitor.py).
-    for dir in $(find . -name '*.py' -printf '%h\n' | sort -u); do
-      echo "mypy $dir"
-      mypy "$dir"
-    done
+    # The library types come from the lint Python alone, not the PYTHONPATH black's hook sets.
+    unset PYTHONPATH
+    # Each folder with its own settings: the agent runner (as its build checks it), then the rest
+    # of the repository.
+    (cd hosts/ai-box/agents/runner && pyrefly check --progress-bar=no)
+    pyrefly check --progress-bar=no
     touch $out
   ''

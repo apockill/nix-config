@@ -8,7 +8,7 @@
 # ./agent_runner (one concern per module, listed in its __init__.py), on the ACP Python SDK,
 # pydantic, FastAPI and uvicorn; ./tests has a test module per source module, the end-to-end
 # tests against ./tests/fake_acp_agent.py, and live smoke tests that skip without a sign-in. The
-# package's build runs `mypy --strict` and the tests, so a type error or a failing test fails the
+# package's build runs pyrefly and the tests, so a type error or a failing test fails the
 # system build.
 #
 # It's a user service of the agent's user, not part of the Hermes gateway, so a gateway restart
@@ -78,14 +78,14 @@ let
     ];
     nativeCheckInputs = [
       py.pytest
-      py.mypy
+      pkgs.pyrefly
     ];
-    # The type check and the tests are part of the build: either failing fails the toplevel. The
-    # live smoke tests (tests/test_live.py) skip here: the sandbox has no sign-in.
+    # The type check (pyproject.toml's settings) and the tests are part of the build: either
+    # failing fails the toplevel. The live smoke tests (tests/test_live.py) skip here: the
+    # sandbox has no sign-in.
     checkPhase = ''
       runHook preCheck
-      mypy --strict agent_runner
-      mypy tests
+      pyrefly check --progress-bar=no
       pytest -q -p no:cacheprovider tests
       runHook postCheck
     '';

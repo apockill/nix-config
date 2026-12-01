@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Coroutine
-from typing import Any
 
 import pytest
 from acp.schema import (
@@ -23,7 +22,7 @@ from agent_runner.events import Event, PermissionAsked, QuestionAsked
 from agent_runner.parking import Parking, Reply, outcome
 
 
-def run(test: Callable[[], Coroutine[Any, Any, None]]) -> None:
+def run(test: Callable[[], Coroutine[object, None, None]]) -> None:
     asyncio.run(test())
 
 
@@ -41,11 +40,9 @@ def parked() -> tuple[Parking, asyncio.Future[Reply], asyncio.Future[Reply]]:
                 request_id=p,
                 title="touch x",
                 options=[
+                    PermissionOption(optionId="allow", name="Allow", kind="allow_once"),
                     PermissionOption(
-                        option_id="allow", name="Allow", kind="allow_once"
-                    ),
-                    PermissionOption(
-                        option_id="reject", name="Reject", kind="reject_once"
+                        optionId="reject", name="Reject", kind="reject_once"
                     ),
                 ],
             ),
@@ -76,7 +73,7 @@ def test_a_permission_takes_one_of_its_options_or_cancel() -> None:
     async def test() -> None:
         parking, permission, _ = parked()
         reply = parking.answer("s", "p1", {"option_id": "allow"})
-        selected = AllowedOutcome(outcome="selected", option_id="allow")
+        selected = AllowedOutcome(outcome="selected", optionId="allow")
         assert reply == RequestPermissionResponse(outcome=selected)
         assert await permission == reply  # what the SDK's handler returns to the agent
         assert outcome(reply) == selected

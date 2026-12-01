@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 from acp.schema import PermissionOption
 from agent_runner.api_types import (
@@ -22,9 +20,10 @@ from agent_runner.api_types import (
     StopRequest,
     public,
 )
+from agent_runner.base import JsonObject
 from agent_runner.events import Event, PermissionAsked
 from agent_runner.store import Record
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 
 def record() -> Record:
@@ -73,7 +72,7 @@ def test_public_reports_env_names_only() -> None:
     ]
 
 
-def refused(model: type[Any], data: dict[str, Any], error: str) -> None:
+def refused(model: type[BaseModel], data: JsonObject, error: str) -> None:
     with pytest.raises(ValidationError) as e:
         model.model_validate(data)
     assert error in str(e.value), str(e.value)
@@ -120,7 +119,7 @@ def status() -> SessionStatus:
         request_id="p1",
         title="touch x",
         tool_call_id="t1",
-        options=[PermissionOption(option_id="allow", name="Allow", kind="allow_once")],
+        options=[PermissionOption(optionId="allow", name="Allow", kind="allow_once")],
     )
     return SessionStatus.model_validate(
         {
