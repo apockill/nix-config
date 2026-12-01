@@ -6,6 +6,7 @@ One command group per area (`discord-tool thread ...`); README.md says how to ad
 from __future__ import annotations
 
 import argparse
+import asyncio
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -15,7 +16,7 @@ from .api import API, SECRETS, DiscordError
 from .context import STATE, Context
 
 # Each group is a module with NAME, HELP and register(parser): register adds the group's verbs,
-# each with set_defaults(run=<function(args, ctx) -> exit code>) and, for a verb nobody watches
+# each with set_defaults(run=<async function(args, ctx) -> exit code>) and, for a verb nobody watches
 # (a hook's, a timer's), failure_note=<what Alex is told, formatted with the arguments>.
 GROUPS: tuple[ModuleType, ...] = (threads,)
 
@@ -39,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     ctx = Context(api=args.api, secrets=args.secrets, state=args.state)
     try:
-        code: int = args.run(args, ctx)
+        code: int = asyncio.run(args.run(args, ctx))
     except (DiscordError, OSError) as e:
         print(f"discord-tool: {e}", file=sys.stderr)
         note: str | None = getattr(args, "failure_note", None)

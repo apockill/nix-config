@@ -135,7 +135,10 @@ def test_a_refused_archive_tells_alex(
 ) -> None:
     discord.patch_answer = (403, {"message": "Missing Permissions", "code": 50013})
     assert archive(run) == 1
-    assert len(notes) == 1 and "HTTP 403 Missing Permissions" in notes[0]
+    assert (
+        len(notes) == 1
+        and "403 Forbidden (error code: 50013): Missing Permissions" in notes[0]
+    )
 
 
 def test_an_archive_that_didnt_take_tells_alex(
@@ -161,7 +164,9 @@ def test_rename(
     run: Runner, discord: FakeDiscord, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert run("thread", "rename", THREAD, "  Cal jig: keep-out removed ") == 0
-    assert discord.patches == [(THREAD, {"name": "Cal jig: keep-out removed"})]
+    assert discord.patches == [
+        (THREAD, {"name": "Cal jig: keep-out removed", "archived": False})
+    ]
     assert discord.channels[THREAD].name == "Cal jig: keep-out removed"
     assert not discord.channels[THREAD].archived
     assert (

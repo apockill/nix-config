@@ -1,10 +1,10 @@
 # discord-tool: Hermes's Discord actions beyond its own discord tools, one command group per area
-# (README.md). Built from ./discord_tool with only the standard library; the tests run in the
-# build, so a failure fails the system build. The gateway hook ./hook closes a thread after the
+# (README.md). Built from ./discord_tool on discord.py (Discord's API, errors and rate limits); the
+# tests run in the build, so a failure fails the system build. The gateway hook ./hook closes a thread after the
 # turn that was asked to (discord-tool thread close).
 { lib, pkgs, ... }:
 let
-  python = pkgs.python3;
+  python = pkgs.python3.withPackages (ps: [ ps.discordpy ]);
   src = lib.fileset.toSource {
     root = ./.;
     fileset = lib.fileset.unions [
@@ -18,7 +18,10 @@ let
       {
         nativeBuildInputs = [
           pkgs.makeWrapper
-          (python.withPackages (ps: [ ps.pytest ]))
+          (pkgs.python3.withPackages (ps: [
+            ps.discordpy
+            ps.pytest
+          ]))
         ];
         meta.mainProgram = "discord-tool";
       }

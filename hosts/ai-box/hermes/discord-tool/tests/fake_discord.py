@@ -1,6 +1,6 @@
-"""A fake Discord API on a local port, for the tests: the routes discord-tool calls, with
-Discord's rules that matter to it (an archived thread is edited only together with unarchiving
-it). A new command group adds its routes here."""
+"""A fake Discord API on a local port, for the tests: the routes discord-tool calls, answering
+the objects discord.py parses, with Discord's rules that matter to it (an archived thread is
+edited only together with unarchiving it). A new command group adds its routes here."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import override
+
+from discord.utils import time_snowflake
 
 BOT = "111"
 ALEX = "222"
@@ -43,9 +45,48 @@ class FakeDiscord:
     ignore_patch: bool = False
 
 
+def _user(uid: str) -> dict[str, object]:
+    return {"id": uid, "username": f"user-{uid}", "discriminator": "0", "avatar": None}
+
+
 def _channel(cid: str, t: FakeThread) -> dict[str, object]:
-    meta = {"thread_metadata": {"archived": t.archived}} if t.is_thread else {}
-    return {"id": cid, "name": t.name, **meta}
+    common = {"id": cid, "name": t.name, "guild_id": "1", "position": 0}
+    if not t.is_thread:
+        return {**common, "type": 0}
+    meta = {
+        "archived": t.archived,
+        "auto_archive_duration": 1440,
+        "archive_timestamp": ago(0).isoformat(),
+    }
+    counts = {"message_count": 0, "member_count": 0}
+    return {
+        **common,
+        **counts,
+        "type": 11,
+        "parent_id": "2",
+        "owner_id": BOT,
+        "thread_metadata": meta,
+    }
+
+
+def _message(cid: str, author: str, at: datetime) -> dict[str, object]:
+    # discord.py reads a message's time from its id.
+    return {
+        "id": str(time_snowflake(at)),
+        "channel_id": cid,
+        "type": 0,
+        "content": "",
+        "author": _user(author),
+        "timestamp": at.isoformat(),
+        "edited_timestamp": None,
+        "tts": False,
+        "mention_everyone": False,
+        "mentions": [],
+        "mention_roles": [],
+        "attachments": [],
+        "embeds": [],
+        "pinned": False,
+    }
 
 
 @contextmanager
@@ -61,6 +102,8 @@ def serve() -> Iterator[FakeDiscord]:
             data = json.dumps(body).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
+            # discord.py takes a 429 without it for a Cloudflare ban.
+            self.send_header("Via", "1.1 google")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -69,24 +112,34 @@ def serve() -> Iterator[FakeDiscord]:
             fake.auth.add(self.headers["Authorization"])
             parts = self.path.split("/")  # "", "channels", id[, "messages?limit=1"]
             if self.path == "/users/@me":
-                self.answer(200, {"id": BOT})
+                self.answer(200, {**_user(BOT), "bot": True})
+            elif self.path == "/oauth2/applications/@me":  # discord.py's login reads it
+                app = {
+                    "id": BOT,
+                    "name": "bot",
+                    "description": "",
+                    "icon": None,
+                    "verify_key": "",
+                }
+                self.answer(
+                    200,
+                    {
+                        **app,
+                        "bot_public": False,
+                        "bot_require_code_grant": False,
+                        "owner": _user(ALEX),
+                    },
+                )
             elif len(parts) == 3 and parts[2] in fake.channels:
                 self.answer(200, _channel(parts[2], fake.channels[parts[2]]))
             elif (
                 len(parts) == 4
                 and parts[2] in fake.channels
-                and parts[3] == "messages?limit=1"
+                and parts[3].startswith("messages")
             ):
                 newest = fake.channels[parts[2]].newest
                 messages: list[dict[str, object]] = (
-                    []
-                    if newest is None
-                    else [
-                        {
-                            "author": {"id": newest[0]},
-                            "timestamp": newest[1].isoformat(),
-                        }
-                    ]
+                    [] if newest is None else [_message(parts[2], *newest)]
                 )
                 self.answer(200, messages)
             else:

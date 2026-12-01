@@ -1,14 +1,17 @@
-"""What every command gets besides its arguments: the Discord client, its state folder, notify."""
+"""What every command gets besides its arguments: a Discord connection, its state folder, notify."""
 
 from __future__ import annotations
 
 import os
 import shutil
 import subprocess
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .api import Discord, read_token
+import discord
+
+from .api import connect, read_token
 
 # Each command group keeps its files in a subfolder (threads: close-requests/).
 STATE = (
@@ -27,12 +30,10 @@ class Context:
     program: str = field(
         default_factory=lambda: os.environ.get("DISCORD_TOOL_BIN", "discord-tool")
     )
-    _discord: Discord | None = None
 
-    def discord(self) -> Discord:
-        if self._discord is None:
-            self._discord = Discord(self.api, read_token(self.secrets))
-        return self._discord
+    def discord(self) -> AbstractAsyncContextManager[discord.Client]:
+        """`async with ctx.discord() as client:` a discord.py client, logged in over HTTP."""
+        return connect(self.api, read_token(self.secrets))
 
     def notify(self, text: str) -> None:
         """Tell Alex on Discord (notify-alex), for failures nobody is watching."""

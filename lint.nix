@@ -12,7 +12,7 @@
 }:
 let
   # pyrefly reads the types of the libraries the code imports, from this Python: the agent
-  # runner's and pytest's, for the tests.
+  # runner's, discord-tool's and pytest's, for the tests.
   python = python3.withPackages (ps: [
     ps.pytest
     ps.agent-client-protocol
@@ -21,6 +21,7 @@ let
     ps.starlette
     ps.uvicorn
     ps.httpx
+    ps.discordpy
   ]);
   src = lib.fileset.toSource {
     root = ./.;

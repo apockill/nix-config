@@ -19,13 +19,14 @@ Renaming happens at once. Discord allows 2 renames of a channel per 10 minutes.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import os
 import subprocess
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .api import DiscordError, JsonObject
+from .api import DiscordError, newest_message, thread
 from .context import Context
 
 NAME = "thread"
@@ -92,9 +93,10 @@ def register(group: argparse.ArgumentParser) -> None:
     p.set_defaults(run=archive, failure_note=failure)
 
 
-def close(args: argparse.Namespace, ctx: Context) -> int:
+async def close(args: argparse.Namespace, ctx: Context) -> int:
     thread_id: str = args.thread_id
-    ctx.discord().thread(thread_id)  # fail now, in the turn, on a bad id or token
+    async with ctx.discord() as client:
+        await thread(client, thread_id)  # fail now, in the turn, on a bad id or token
     requests = requests_dir(ctx.state)
     requests.mkdir(parents=True, exist_ok=True)
     (requests / thread_id).touch()
@@ -102,7 +104,7 @@ def close(args: argparse.Namespace, ctx: Context) -> int:
     return 0
 
 
-def turn_ended(args: argparse.Namespace, ctx: Context) -> int:
+async def turn_ended(args: argparse.Namespace, ctx: Context) -> int:
     thread_id: str = args.thread_id
     request = requests_dir(ctx.state) / thread_id
     if not request.exists():
@@ -128,52 +130,51 @@ def turn_ended(args: argparse.Namespace, ctx: Context) -> int:
     return 0
 
 
-def archive(args: argparse.Namespace, ctx: Context) -> int:
+async def archive(args: argparse.Namespace, ctx: Context) -> int:
     thread_id: str = args.thread_id
     quiet: float = args.quiet
-    discord = ctx.discord()
-    bot = discord.bot_id()
     deadline = time.monotonic() + args.give_up
-    while True:
-        thread = discord.thread(thread_id)
-        newest = discord.newest_message(thread_id)
-        settled = (
-            newest is not None
-            and (datetime.now(UTC) - newest.at).total_seconds() >= quiet
-        )
-        if newest is not None and newest.author_id == bot and settled:
-            break
-        if time.monotonic() >= deadline:
-            minutes = args.give_up / 60
-            raise DiscordError(
-                f"Hermes's reply in {thread.name!r} didn't post within {minutes:.0f} minutes; left open"
-            )
-        time.sleep(args.poll)
-    if not thread.archived:
-        discord.edit_thread(thread_id, {"archived": True})
-    if not discord.thread(thread_id).archived:
-        raise DiscordError(f"{thread.name!r} still reads open after archiving")
-    print(f"archived {thread.name!r}")
+    async with ctx.discord() as client:
+        bot = client.user.id if client.user else None
+        while True:
+            channel = await thread(client, thread_id)
+            newest = await newest_message(channel)
+            age = None if newest is None else datetime.now(UTC) - newest.created_at
+            if (
+                newest is not None
+                and newest.author.id == bot
+                and age
+                and age.total_seconds() >= quiet
+            ):
+                break
+            if time.monotonic() >= deadline:
+                minutes = args.give_up / 60
+                raise DiscordError(
+                    f"Hermes's reply in {channel.name!r} didn't post within {minutes:.0f} minutes; left open"
+                )
+            await asyncio.sleep(args.poll)
+        if not channel.archived:
+            await channel.edit(archived=True)
+        if not (await thread(client, thread_id)).archived:
+            raise DiscordError(f"{channel.name!r} still reads open after archiving")
+    print(f"archived {channel.name!r}")
     return 0
 
 
-def rename(args: argparse.Namespace, ctx: Context) -> int:
+async def rename(args: argparse.Namespace, ctx: Context) -> int:
     thread_id: str = args.thread_id
     name: str = args.name.strip()
     if not 1 <= len(name) <= MAX_NAME:
         raise DiscordError(
             f"a thread's name is 1 to {MAX_NAME} characters; got {len(name)}"
         )
-    discord = ctx.discord()
-    before = discord.thread(thread_id)
-    # Discord edits an archived thread only together with unarchiving it: archive it again after.
-    fields: JsonObject = (
-        {"name": name, "archived": False} if before.archived else {"name": name}
-    )
-    discord.edit_thread(thread_id, fields)
-    if before.archived:
-        discord.edit_thread(thread_id, {"archived": True})
-    after = discord.thread(thread_id)
+    async with ctx.discord() as client:
+        before = await thread(client, thread_id)
+        # Discord edits an archived thread only together with unarchiving it: archive it again.
+        edited = await before.edit(name=name, archived=False)
+        if before.archived:
+            await edited.edit(archived=True)
+        after = await thread(client, thread_id)
     if after.name != name or after.archived != before.archived:
         raise DiscordError(
             f"the thread reads {after.name!r}, archived={after.archived} after renaming"
@@ -182,11 +183,11 @@ def rename(args: argparse.Namespace, ctx: Context) -> int:
     return 0
 
 
-def status(args: argparse.Namespace, ctx: Context) -> int:
-    thread_id: str = args.thread_id
-    discord = ctx.discord()
-    thread = discord.thread(thread_id)
-    newest = discord.newest_message(thread_id)
-    from_bot = newest is not None and newest.author_id == discord.bot_id()
-    print(f"{thread.name}: archived={thread.archived} newest_from_bot={from_bot}")
+async def status(args: argparse.Namespace, ctx: Context) -> int:
+    async with ctx.discord() as client:
+        channel = await thread(client, args.thread_id)
+        newest = await newest_message(channel)
+        bot = client.user.id if client.user else None
+    from_bot = newest is not None and newest.author.id == bot
+    print(f"{channel.name}: archived={channel.archived} newest_from_bot={from_bot}")
     return 0
