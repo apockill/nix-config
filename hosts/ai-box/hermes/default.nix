@@ -202,6 +202,8 @@ in
         # what each one runs.
       } // activeProvider.cron;
 
+      kanban.auto_decompose = false;
+
       providers.local = {
         name = "local";
         base_url = "http://127.0.0.1:8080/v1";
