@@ -27,12 +27,12 @@ max-args = 6
 "hosts/ai-box/agents/runner/agent_runner/{api_types,config,store}.py" = ["RUF012"]
 
 [tool.pyrefly]
-# Same as sites: strict, Any banned. Known errors: pyrefly-baseline.json.
+# Same as sites: strict, Any banned.
 preset = "strict"
 python-version = "3.13"
 # Tests import their script by bare name.
 enable-fallback-search-path = true
-# Checked in its own folder, with its own config and baseline.
+# Checked in its own folder, with its own config.
 project-excludes = ["hosts/ai-box/agents/runner"]
 # Not in the lint environment.
 ignore-missing-imports = ["cv2", "numpy", "torch", "genesis", "gymnasium", "PIL", "asciimatics.*", "magic"]

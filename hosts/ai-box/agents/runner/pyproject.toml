@@ -24,7 +24,7 @@ packages = ["agent_runner"]
 target-version = ["py313"]
 
 [tool.pyrefly]
-# Same as the repo root. Known errors: pyrefly-baseline.json.
+# Same as the repo root.
 preset = "strict"
 python-version = "3.13"
 # Tests import their helpers by bare name.

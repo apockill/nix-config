@@ -62,7 +62,6 @@ let
       root = ./.;
       fileset = lib.fileset.unions [
         ./pyproject.toml
-        ./pyrefly-baseline.json
         (lib.fileset.fileFilter (f: f.hasExt "py") ./agent_runner)
         (lib.fileset.fileFilter (f: f.hasExt "py") ./tests)
       ];
@@ -81,12 +80,12 @@ let
       py.pytest
       pkgs.pyrefly
     ];
-    # The type check (pyproject.toml's settings, against pyrefly-baseline.json, the known errors)
-    # and the tests are part of the build: either failing fails the toplevel. The live smoke
-    # tests (tests/test_live.py) skip here: the sandbox has no sign-in.
+    # The type check (pyproject.toml's settings) and the tests are part of the build: either
+    # failing fails the toplevel. The live smoke tests (tests/test_live.py) skip here: the
+    # sandbox has no sign-in.
     checkPhase = ''
       runHook preCheck
-      pyrefly check --progress-bar=no --baseline pyrefly-baseline.json
+      pyrefly check --progress-bar=no
       pytest -q -p no:cacheprovider tests
       runHook postCheck
     '';
