@@ -23,7 +23,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from typing import Any
+from typing import TypedDict
 
 # How long to wait for Bambuddy's /health after it starts: it migrates its database and
 # loads its services first, which takes a few seconds on ai-box.
@@ -58,6 +58,13 @@ class Printer:
         }
 
 
+class Listed(TypedDict, total=False):
+    """A printer in Bambuddy's answers, in the fields read here."""
+
+    id: int
+    serial_number: str
+
+
 class BambuddyError(Exception):
     """Bambuddy answered with an error status."""
 
@@ -67,15 +74,15 @@ class BambuddyError(Exception):
         self.body = body
 
 
-def request(url: str, body: dict[str, str] | None = None) -> Any:
-    """GET `url`, or POST `body` as JSON to it; returns the decoded JSON answer."""
+def request(url: str, body: dict[str, str] | None = None) -> bytes:
+    """GET `url`, or POST `body` as JSON to it; returns the answer's JSON text."""
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(url, data=data)
     if data is not None:
         req.add_header("Content-Type", "application/json")
     try:
         with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_SECONDS) as response:
-            return json.loads(response.read() or b"null")
+            return response.read() or b"null"
     except urllib.error.HTTPError as error:
         raise BambuddyError(error.code, error.read().decode(errors="replace")) from None
 
@@ -93,9 +100,7 @@ def wait_for_health(base_url: str, wait_seconds: float) -> bool:
             time.sleep(POLL_SECONDS)
 
 
-def find_by_serial(
-    printers: list[dict[str, Any]], serial: str
-) -> dict[str, Any] | None:
+def find_by_serial(printers: list[Listed], serial: str) -> Listed | None:
     """The listed printer with `serial`, compared as Bambuddy stores it (uppercase)."""
     for printer in printers:
         if (
@@ -120,14 +125,15 @@ def is_connection_failure(error: BambuddyError) -> bool:
 def add_printer(base_url: str, printer: Printer) -> int:
     """Create `printer` in Bambuddy unless it's there; returns the exit code."""
     api = f"{base_url}/api/v1/printers/"
-    existing = find_by_serial(request(api), printer.serial_number)
+    listed: list[Listed] = json.loads(request(api))
+    existing = find_by_serial(listed, printer.serial_number)
     if existing is not None:
         print(
             f"{printer.serial_number}: already in Bambuddy as id {existing.get('id')}"
         )
         return EXIT_OK
     try:
-        created = request(api, printer.create_body())
+        created: Listed = json.loads(request(api, printer.create_body()))
     except BambuddyError as error:
         if is_connection_failure(error):
             print(

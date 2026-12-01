@@ -20,7 +20,7 @@ import signal
 from collections import deque
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
 from acp.connection import Connection, StreamEvent
 from acp.meta import AGENT_METHODS as M
@@ -37,7 +37,7 @@ from acp.schema import (
 from acp.utils import notify_model, request_model_from_dict
 from pydantic import BaseModel, ValidationError
 
-from .base import JsonObject
+from .base import JsonObject, JsonValue
 from .config import (
     LINE_LIMIT,
     SETUP_SECONDS,
@@ -66,7 +66,9 @@ class AgentExited(Exception):
 class Peer(Protocol):
     """The runner's side of the connection: what the agent sends (inbox.py)."""
 
-    async def handle(self, method: str, params: Any, is_notification: bool) -> Any: ...
+    async def handle(
+        self, method: str, params: JsonValue, is_notification: bool
+    ) -> BaseModel | None: ...
 
     def observe(self, event: StreamEvent) -> None: ...
 
@@ -187,7 +189,9 @@ class AgentProcess:
         """A request of opening a session: each may take SETUP_SECONDS."""
         return await self.call(method, params, result, SETUP_SECONDS)
 
-    async def extension(self, method: str, params: JsonObject, timeout: float) -> Any:
+    async def extension(
+        self, method: str, params: JsonObject, timeout: float
+    ) -> JsonValue:
         """A vendor's own request (`_<method>`), raw JSON both ways."""
         try:
             return await asyncio.wait_for(

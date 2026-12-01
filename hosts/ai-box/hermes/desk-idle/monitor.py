@@ -9,7 +9,7 @@ import json
 import os
 import subprocess
 import time
-from typing import Any
+from typing import TypedDict
 
 BIN = "/etc/profiles/per-user/hermes/bin"
 ENV = {
@@ -18,7 +18,26 @@ ENV = {
 }
 
 
-def box_json(*args: str) -> Any:
+# The fields of the answers read here; any of them may be missing.
+class ArmPower(TypedDict, total=False):
+    power: int
+
+
+class ArmState(TypedDict, total=False):
+    state: ArmPower
+
+
+class SwitchState(TypedDict, total=False):
+    on: bool
+
+
+class Switch(TypedDict, total=False):
+    name: str
+    state: SwitchState
+
+
+def box_out(*args: str) -> str | None:
+    """`box <args> --json`'s output, or None if it fails."""
     try:
         r = subprocess.run(
             [f"{BIN}/box", *args, "--json"],
@@ -29,13 +48,18 @@ def box_json(*args: str) -> Any:
             timeout=60,
             check=False,
         )
-        return json.loads(r.stdout) if r.returncode == 0 else None
-    except (OSError, subprocess.TimeoutExpired, ValueError):
+    except (OSError, subprocess.TimeoutExpired):
         return None
+    return r.stdout if r.returncode == 0 else None
 
 
-state = box_json("lab-arm", "state")
-switches = box_json("lab-matter", "switches")
+try:
+    state: ArmState | None = json.loads(box_out("lab-arm", "state") or "null")
+    switches: list[Switch] | None = json.loads(
+        box_out("lab-matter", "switches") or "null"
+    )
+except ValueError:
+    state = switches = None
 on = []
 if state is None or switches is None:
     on.append("unreadable")  # can't tell: let the agent look

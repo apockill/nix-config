@@ -9,7 +9,7 @@ from collections import defaultdict, deque
 from collections.abc import Coroutine
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, override
+from typing import override
 
 from acp.exceptions import RequestError
 from acp.schema import InitializeResponse
@@ -103,7 +103,7 @@ class Session(Turns):
         return event
 
     @override
-    def spawn(self, coro: Coroutine[Any, Any, None]) -> None:
+    def spawn(self, coro: Coroutine[object, None, None]) -> None:
         task = asyncio.create_task(coro)
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)

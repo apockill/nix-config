@@ -37,7 +37,9 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from http import HTTPStatus
-from typing import Any, NoReturn
+from typing import NoReturn
+
+from pydantic import BaseModel
 
 from .client import Client, ClientError
 from .jobs import JobError, JobSpec, answer_body, slug, start_request
@@ -77,6 +79,23 @@ CARRY_ON = (
 
 class BoardError(Exception):
     """`hermes kanban` refused or failed; the message has its output."""
+
+
+class ShownTask(BaseModel):
+    workspace_path: str
+
+
+class ShownRun(BaseModel):
+    id: int | str
+    status: str
+    started_at: float
+
+
+class Shown(BaseModel):
+    """`hermes kanban show --json`, in the fields the lane reads."""
+
+    task: ShownTask
+    runs: list[ShownRun]
 
 
 class Blocked(Exception):
@@ -136,14 +155,13 @@ def take(hermes: str, card: str, claim: bool = True) -> Board:
     """The card's run: claimed now, or (claim=False) the one the lane already holds."""
     if claim:
         kanban(hermes, "claim", card, f"--ttl={CLAIM_SECONDS}")
-    shown: dict[str, Any] = json.loads(kanban(hermes, "show", card, "--json"))
-    runs = [r for r in shown["runs"] if r["status"] == "running"]
+    shown = Shown.model_validate_json(kanban(hermes, "show", card, "--json"))
+    runs = [r for r in shown.runs if r.status == "running"]
     if not runs:
         raise BoardError(f"{card} has no running run")
     run = runs[-1]
-    workspace = str(shown["task"]["workspace_path"])
-    expires = float(run["started_at"]) + CLAIM_SECONDS
-    return Board(hermes, card, str(run["id"]), workspace, expires)
+    expires = run.started_at + CLAIM_SECONDS
+    return Board(hermes, card, str(run.id), shown.task.workspace_path, expires)
 
 
 def begin(

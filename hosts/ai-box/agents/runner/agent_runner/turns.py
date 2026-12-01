@@ -12,12 +12,12 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Coroutine
-from typing import Any
 
 from acp.exceptions import RequestError
 from acp.schema import InitializeResponse
 
 from .agent import AUTH_REQUIRED, AgentExited, AgentProcess
+from .base import JsonValue
 from .config import REPEATED_FAILURES, SETUP_SECONDS
 from .errors import RunnerError
 from .events import Cancelled, Delivery, Failed, Prompted, TurnEnded
@@ -46,7 +46,7 @@ class Turns(Inbox):
     def tell_alex(self, message: str) -> None:
         raise NotImplementedError
 
-    def spawn(self, coro: Coroutine[Any, Any, None]) -> None:
+    def spawn(self, coro: Coroutine[object, None, None]) -> None:
         raise NotImplementedError
 
     async def open(self, resume: str | None) -> None:
@@ -150,7 +150,7 @@ class Turns(Inbox):
         self.save()
         self.emit(TurnEnded(stop_reason=stop_reason))
 
-    def turn_failed(self, message: str, data: Any) -> None:
+    def turn_failed(self, message: str, data: JsonValue) -> None:
         """An error event with the agent's error kind and data; a limit, or a repeat, is told."""
         kind = turn_error(data)
         self.emit(Failed(message=message, error_kind=kind.error_kind, data=data))

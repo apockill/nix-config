@@ -6,7 +6,7 @@ import json
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, override
+from typing import override
 
 import add_printer
 import pytest
@@ -33,9 +33,9 @@ class FakeBambuddy:
     """Records the requests; answers from `printers` and `create_answer`."""
 
     def __init__(self) -> None:
-        self.printers: list[dict[str, Any]] = []
-        self.create_answer: tuple[int, Any] | None = None
-        self.posts: list[dict[str, Any]] = []
+        self.printers: list[dict[str, int | str]] = []
+        self.create_answer: tuple[int, object] | None = None
+        self.posts: list[dict[str, str]] = []
 
 
 @pytest.fixture
@@ -47,7 +47,7 @@ def bambuddy() -> Iterator[tuple[FakeBambuddy, str]]:
         def log_message(self, format: str, *args: object) -> None:
             pass
 
-        def answer(self, status: int, body: Any) -> None:
+        def answer(self, status: int, body: object) -> None:
             data = json.dumps(body).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
@@ -64,12 +64,14 @@ def bambuddy() -> Iterator[tuple[FakeBambuddy, str]]:
                 self.answer(404, {"detail": "Not Found"})
 
         def do_POST(self) -> None:
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            body: dict[str, str] = json.loads(
+                self.rfile.read(int(self.headers["Content-Length"]))
+            )
             fake.posts.append(body)
             if fake.create_answer is not None:
                 self.answer(*fake.create_answer)
                 return
-            created = {"id": len(fake.printers) + 1, **body}
+            created: dict[str, int | str] = {"id": len(fake.printers) + 1, **body}
             del created["access_code"]
             fake.printers.append(created)
             self.answer(200, created)

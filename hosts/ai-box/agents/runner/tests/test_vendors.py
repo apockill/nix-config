@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import stat
 from pathlib import Path
-from typing import Any
 
 import pytest
 from acp.schema import (
@@ -17,6 +16,7 @@ from acp.schema import (
     SetSessionModelResponse,
 )
 from agent_runner import vendors
+from agent_runner.base import JsonObject, JsonValue
 from agent_runner.errors import RunnerError
 from agent_runner.vendors import (
     SteeringResult,
@@ -28,7 +28,7 @@ from agent_runner.vendors import (
 )
 
 
-def option(config_id: str, category: str | None) -> dict[str, Any]:
+def option(config_id: str, category: str | None) -> JsonObject:
     return {
         "id": config_id,
         "name": config_id,
@@ -39,7 +39,7 @@ def option(config_id: str, category: str | None) -> dict[str, Any]:
     }
 
 
-def setup(**fields: Any) -> NewSessionResponse:
+def setup(**fields: JsonValue) -> NewSessionResponse:
     return NewSessionResponse.model_validate({"sessionId": "s", **fields})
 
 
@@ -136,7 +136,7 @@ def test_claude_sets_its_model_as_a_config_option() -> None:
 
 
 def test_a_boolean_option_is_not_a_model_choice() -> None:
-    boolean = {
+    boolean: JsonObject = {
         "id": "fast",
         "name": "Fast",
         "category": "model",
@@ -148,7 +148,7 @@ def test_a_boolean_option_is_not_a_model_choice() -> None:
 
 
 def test_agy_sets_one_of_its_models() -> None:
-    models = {
+    models: JsonObject = {
         "currentModelId": "a",
         "availableModels": [
             {"modelId": "a", "name": "A"},
@@ -171,7 +171,7 @@ def test_an_agent_without_a_model_choice() -> None:
 
 
 def test_steering_is_what_initialize_advertises() -> None:
-    def init(meta: Any) -> InitializeResponse:
+    def init(meta: JsonValue) -> InitializeResponse:
         return InitializeResponse.model_validate({"protocolVersion": 1, "_meta": meta})
 
     assert steers(init({"steering": {"supported": True}}))

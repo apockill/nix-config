@@ -11,13 +11,14 @@ import re
 import sys
 import time
 from pathlib import Path
-from typing import Any
 
 import pytest
 from agent_runner import kanban_lane
+from agent_runner.base import JsonObject, JsonValue
+from agent_runner.events import Prompted
 from agent_runner.kanban_lane import CLAIM_SECONDS, MARKER, Board, Lane, kanban, work
 from agent_runner.wait import Waiting
-from conftest import Service
+from conftest import Service, dig
 
 QUICK = Waiting(marker=re.compile(MARKER), every=0.05, timeout=10, idle=1)
 HERMES = os.environ.get("AGENT_RUNNER_HERMES")
@@ -61,7 +62,7 @@ class Card:
 
 def prompts(service: Service) -> list[str]:
     events = service.events("card-t-42")
-    return [e["text"] for e in events if e["kind"] == "prompt"]
+    return [e.body.text for e in events if isinstance(e.body, Prompted)]
 
 
 @pytest.fixture
@@ -80,8 +81,8 @@ def test_done_completes_the_card_and_stops_the_session(
         ["complete", "t_42", "--summary=fixed the thing"],
     ]
     status = service.status("card-t-42")
-    assert status["state"] == "stopped"
-    assert status["origin"] == "kanban card t_42"
+    assert status.state == "stopped"
+    assert status.origin == "kanban card t_42"
     assert prompts(service)[0].startswith(
         "You're working card t_42 of Hermes's kanban board"
     )
@@ -95,7 +96,7 @@ def test_a_question_blocks_and_the_retry_resumes_with_the_answer(
     block = card.calls()[-1]
     assert block[:5] == ["block", "t_42", "--kind", "needs_input", "--"]
     assert "Which colour?" in block[5]
-    assert service.status("card-t-42")["state"] == "waiting"
+    assert service.status("card-t-42").state == "waiting"
     # Alex answers in a comment and unblocks; the lane claims the card again.
     card.says("say CARD-DONE: blue it is")
     card.work(service)
@@ -166,27 +167,41 @@ def test_on_hermes_s_own_board(
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("HERMES_HOME", str(home))
 
-    def board(*args: str) -> Any:
-        return json.loads(kanban(HERMES, *args, "--json"))
+    def board(*args: str) -> JsonObject:
+        answer: JsonObject = json.loads(kanban(HERMES, *args, "--json"))
+        return answer
+
+    def created(*args: str) -> str:
+        card = board("create", *args, "--assignee", "coder")["id"]
+        assert isinstance(card, str), card
+        return card
+
+    def listed(value: JsonValue) -> list[JsonValue]:
+        assert isinstance(value, list), value
+        return value
 
     body = "fake: say CARD-DONE: on Hermes's board"
-    card = board("create", "a card", "--assignee", "coder", "--body", body)["id"]
-    lost = board("create", "a lost card", "--assignee", "coder")["id"]
+    card = created("a card", "--body", body)
+    lost = created("a lost card")
     kanban(HERMES, "claim", lost, "--ttl=1")
     time.sleep(1.5)
     # The gateway's dispatcher tick starts no worker for a coder card, and takes back a claim
     # that ran out (a lane that's gone): the lost card is ready again, a failure booked.
     tick = board("dispatch")
-    assert tick["spawned"] == [] and card in tick["skipped_nonspawnable"], tick
+    assert tick["spawned"] == [], tick
+    assert card in listed(tick["skipped_nonspawnable"]), tick
     assert tick["reclaimed"] == 1, tick
     # The lane claims both and works them.
     lane = Lane(service.client, HERMES, None, QUICK)
     for thread in lane.tick():
         thread.join(30)
     done, blocked = board("show", card), board("show", lost)
-    assert done["task"]["status"] == "done", done
-    assert blocked["task"]["status"] == "blocked", blocked
-    assert "without CARD-DONE" in blocked["comments"][-1]["body"], blocked
+    assert dig(done, "task", "status") == "done", done
+    assert dig(blocked, "task", "status") == "blocked", blocked
+    comment = dig(blocked, "comments", -1, "body")
+    assert isinstance(comment, str) and "without CARD-DONE" in comment, blocked
     # Hermes started no worker for either and admitted none to its gateway: the lane worked both.
-    events = [e["kind"] for e in done["events"] + blocked["events"]]
+    events = [
+        dig(e, "kind") for e in listed(done["events"]) + listed(blocked["events"])
+    ]
     assert "owner_admitted" not in events and "spawned" not in events, events

@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
+from agent_runner.base import JsonObject
 from agent_runner.config import AgentSpec, Config
 from pydantic import ValidationError
 
 
-def write(tmp_path: Path, data: Any) -> Path:
+def write(tmp_path: Path, data: JsonObject) -> Path:
     path = tmp_path / "agents.json"
     path.write_text(json.dumps(data))
     return path
@@ -59,7 +59,7 @@ def test_the_agents_file_as_default_nix_writes_it(tmp_path: Path) -> None:
     ],
 )
 def test_a_file_that_does_not_fit_stops_the_service(
-    tmp_path: Path, data: Any, error: str
+    tmp_path: Path, data: JsonObject, error: str
 ) -> None:
     with pytest.raises(ValidationError, match=error):
         Config.load(write(tmp_path, data))

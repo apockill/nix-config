@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 from acp.schema import PermissionOption
-from agent_runner.base import JsonObject
+from agent_runner.base import JsonObject, JsonValue
 from agent_runner.events import (
     Body,
     Cancelled,
@@ -24,7 +22,7 @@ def ev(body: Body) -> Event:
     return Event(seq=1, ts=0.0, session="s", body=body)
 
 
-def tool(update: str, **fields: Any) -> Updated:
+def tool(update: str, **fields: JsonValue) -> Updated:
     return Updated(update={"sessionUpdate": update, "toolCallId": "t1", **fields})
 
 

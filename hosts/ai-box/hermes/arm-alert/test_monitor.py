@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import monitor
 
 REST = [27.59, 46.59, 41.64, 12.3, -84.19, -5.62]
@@ -16,7 +14,7 @@ def state(
     moved_ago: float = 3600.0,
     move_state: str = "done",
     gripper: str = "ok",
-) -> dict[str, Any]:
+) -> monitor.ArmState:
     return {
         "connection": "connected",
         "power": power,
@@ -36,7 +34,7 @@ def test_no_alert() -> None:
 
 
 def test_alert_names_its_kind_time_and_later_kinds_only() -> None:
-    alert = {
+    alert: monitor.Alert = {
         "at": "2026-11-18T11:43:11-0800",
         "kind": "temp_rise",
         "msg": "hot\n  servo 4",
@@ -48,18 +46,21 @@ def test_alert_names_its_kind_time_and_later_kinds_only() -> None:
 
 
 def test_alert_line_ignores_how_many_entries_are_folded_in() -> None:
-    alert: dict[str, object] = {
+    alert: monitor.Alert = {
         "t": NOW,
         "kind": "servo_dropout",
         "msg": "J7 silent",
         "also": [],
     }
-    more = {**alert, "also": [{"kind": "servo_dropout", "at": "later"}] * 50}
+    more: monitor.Alert = {
+        **alert,
+        "also": [{"kind": "servo_dropout", "at": "later"}] * 50,
+    }
     assert monitor.alert_line(alert) == monitor.alert_line(more)
 
 
 def test_released_names_its_last_release() -> None:
-    events = [
+    events: list[monitor.Event] = [
         {
             "t": NOW - 60,
             "msg": "released at the rest pose: its joints stream that pose",
@@ -121,12 +122,16 @@ def test_a_lab_stretch_waits_longer() -> None:
 
 
 def test_no_move_since_the_link_came_up_counts_from_then() -> None:
-    st = {**state(angles=out_of_rest()), "move": None, "connected_for_s": 100.0}
+    st: monitor.ArmState = {
+        **state(angles=out_of_rest()),
+        "move": None,
+        "connected_for_s": 100.0,
+    }
     assert monitor.arm_line(st, REST, [], None, NOW) == "arm: powered out of its rest"
 
 
 def test_a_disconnected_arm_is_unknown() -> None:
-    st = {**state(), "power": None, "connection": "disconnected"}
+    st: monitor.ArmState = {**state(), "power": None, "connection": "disconnected"}
     assert monitor.arm_line(st, REST, [], None, NOW) == (
         "arm: unknown, lab-arm's link to it is disconnected"
     )

@@ -5,17 +5,18 @@ from __future__ import annotations
 import json
 import stat
 from pathlib import Path
-from typing import Any
 
 import pytest
+from agent_runner.base import JsonValue
 from agent_runner.config import KEEP_ENDED_SECONDS
 from agent_runner.events import Event, Failed, StateChanged
 from agent_runner.store import Record, SessionFiles, Store, write_private
 from pydantic import ValidationError
 
 
-def record(name: str = "job", **extra: Any) -> Record:
-    return Record(name=name, agent="fake", dir="/w", created_at=1.0, **extra)
+def record(name: str = "job", **extra: JsonValue) -> Record:
+    fields = {"name": name, "agent": "fake", "dir": "/w", "created_at": 1.0, **extra}
+    return Record.model_validate(fields)
 
 
 def test_write_private_replaces_the_file_for_its_owner_only(tmp_path: Path) -> None:

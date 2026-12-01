@@ -23,7 +23,12 @@ from pathlib import Path
 from typing import override
 
 import uvicorn
-from starlette.types import ASGIApp, Receive, Scope, Send
+from uvicorn._types import (
+    ASGI3Application,
+    ASGIReceiveCallable,
+    ASGISendCallable,
+    Scope,
+)
 from uvicorn.protocols.http.h11_impl import H11Protocol
 
 from .api import PEER_PID, Api
@@ -95,11 +100,18 @@ class PeerProtocol(H11Protocol):
     @override
     def connection_made(self, transport: asyncio.Transport) -> None:
         super().connection_made(transport)
-        app: ASGIApp = self.app
+        app: ASGI3Application = self.app
         pid = peer_pid(transport)
 
-        async def with_peer(scope: Scope, receive: Receive, send: Send) -> None:
-            await app({**scope, PEER_PID: pid}, receive, send)
+        async def with_peer(
+            scope: Scope, receive: ASGIReceiveCallable, send: ASGISendCallable
+        ) -> None:
+            if scope["type"] == "http":
+                # An ASGI extension: the server's own addition to the scope.
+                peer: dict[object, object] = {"pid": pid}
+                extensions = {**scope.get("extensions", {}), PEER_PID: peer}
+                scope = {**scope, "extensions": extensions}
+            await app(scope, receive, send)
 
         self.app = with_peer
 

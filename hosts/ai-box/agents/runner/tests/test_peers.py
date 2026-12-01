@@ -102,8 +102,7 @@ def test_admit() -> None:
 
 def said(service: Service, name: str, text: str) -> str:
     service.call("POST", f"/v1/sessions/{name}/send", {"text": text})
-    message: str = service.wait_state(name, "idle")["last_message"]
-    return message
+    return service.wait_state(name, "idle").last_message
 
 
 def test_a_session_may_not_use_the_runner_unless_allowed(service: Service) -> None:
@@ -117,8 +116,8 @@ def test_a_session_may_not_use_the_runner_unless_allowed(service: Service) -> No
     assert out.startswith("HTTP/1.1 403") and "can't tell which" in out
     service.start_session("hermes-job", allow_runner=True)
     service.wait_state("hermes-job", "idle")
-    assert service.status("hermes-job")["allow_runner"] is True
+    assert service.status("hermes-job").allow_runner is True
     out = said(service, "hermes-job", f"call {service.socket} /v1/agents")
     assert out.startswith("HTTP/1.1 200") and '"default":"fake"' in out
     # From outside every session (the tests themselves): allowed.
-    assert service.status("builder")["allow_runner"] is False
+    assert service.status("builder").allow_runner is False

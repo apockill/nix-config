@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Coroutine
-from typing import Any
 
 import pytest
 from acp.schema import (
@@ -23,7 +22,7 @@ from agent_runner.events import Event, PermissionAsked, QuestionAsked
 from agent_runner.parking import Parking, Reply, outcome
 
 
-def run(test: Callable[[], Coroutine[Any, Any, None]]) -> None:
+def run(test: Callable[[], Coroutine[object, None, None]]) -> None:
     asyncio.run(test())
 
 

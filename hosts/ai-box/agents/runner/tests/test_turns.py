@@ -9,8 +9,11 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from agent_runner.base import JsonObject
 from agent_runner.client import ClientError
-from conftest import AGENTS, Service, fake_agent, wait_for
+from agent_runner.events import Failed, Prompted
+from agent_runner.store import Limit
+from conftest import AGENTS, Service, dig, fake_agent, wait_for
 
 
 def notified(service: Service) -> list[str]:
@@ -19,7 +22,7 @@ def notified(service: Service) -> list[str]:
 
 
 def refused(
-    service: Service, method: str, path: str, body: object = None
+    service: Service, method: str, path: str, body: JsonObject | None = None
 ) -> ClientError:
     with pytest.raises(ClientError) as e:
         service.call(method, path, body)
@@ -37,11 +40,12 @@ def test_a_usage_limit_fails_the_start_with_429_and_its_reset(service: Service) 
     assert (e.status, e.resets_at) == (429, float(resets))
     assert "l hit the usage limit (five_hour) until" in str(e)
     s = service.status("l")
-    assert s["state"] == "limited" and s["reason"].startswith("usage limit (five_hour)")
-    assert s["limit"] == {"resets_at": float(resets), "kind": "five_hour"}
-    [error] = [e for e in service.events("l") if e["kind"] == "error"]
-    assert error["error_kind"] == "rate_limit"
-    assert error["data"]["rateLimit"]["resetsAt"] == resets
+    assert s.state == "limited"
+    assert s.reason is not None and s.reason.startswith("usage limit (five_hour)")
+    assert s.limit == Limit(resets_at=float(resets), kind="five_hour")
+    [error] = [e.body for e in service.events("l") if isinstance(e.body, Failed)]
+    assert error.error_kind == "rate_limit"
+    assert dig(error.data, "rateLimit", "resetsAt") == resets
     # Sends are refused until the reset, with it.
     e = refused(service, "POST", "/v1/sessions/l/send", {"text": "again"})
     assert (e.status, e.resets_at) == (429, float(resets))
@@ -64,23 +68,23 @@ def test_a_limit_ends_by_itself_at_the_reset(service: Service) -> None:
         "POST", "/v1/sessions/l/send", {"text": f"limit {int(time.time()) + 2}"}
     )
     service.wait_state("l", "limited")
-    assert service.wait_state("l", "idle")["limit"] is not None
+    assert service.wait_state("l", "idle").limit is not None
     assert service.call("POST", "/v1/sessions/l/send", {"text": "hello"}) == {
         "delivery": "sent"
     }
     s = service.wait_state("l", "idle")
-    assert s["limit"] is None and s["last_message"] == "echo: hello"
+    assert s.limit is None and s.last_message == "echo: hello"
 
 
 def test_a_limit_without_a_reset_time(service: Service) -> None:
     service.start_session("u")
     service.call("POST", "/v1/sessions/u/send", {"text": "limit-unknown"})
     s = service.wait_state("u", "limited")
-    assert s["limit"] == {"resets_at": None, "kind": None}
-    assert s["reason"] == "usage limit until an unknown time (the agent didn't say)"
+    assert s.limit == Limit(resets_at=None, kind=None)
+    assert s.reason == "usage limit until an unknown time (the agent didn't say)"
     # Nothing says when, so a send may try; a turn that ends well clears it.
     service.call("POST", "/v1/sessions/u/send", {"text": "hello"})
-    assert service.wait_state("u", "idle")["limit"] is None
+    assert service.wait_state("u", "idle").limit is None
 
 
 def test_repeated_failures_are_told_once(service: Service) -> None:
@@ -88,13 +92,13 @@ def test_repeated_failures_are_told_once(service: Service) -> None:
     for _ in range(4):
         service.call("POST", "/v1/sessions/f/send", {"text": "fail"})
         service.wait_state("f", "idle")
-    errors = [e for e in service.events("f") if e["kind"] == "error"]
-    assert len(errors) == 4 and {e["error_kind"] for e in errors} == {"server_error"}
-    assert service.status("f")["failed_turns"] == 4
+    errors = [e.body for e in service.events("f") if isinstance(e.body, Failed)]
+    assert len(errors) == 4 and {e.error_kind for e in errors} == {"server_error"}
+    assert service.status("f").failed_turns == 4
     [message] = wait_for(lambda: notified(service))
     assert message.startswith("agent-runner: session f (fake): its last 3 turns failed")
     service.call("POST", "/v1/sessions/f/send", {"text": "hello"})
-    assert service.wait_state("f", "idle")["failed_turns"] == 0
+    assert service.wait_state("f", "idle").failed_turns == 0
 
 
 def test_queued_messages_survive_a_runner_restart_and_go_first(
@@ -113,8 +117,8 @@ def test_queued_messages_survive_a_runner_restart_and_go_first(
     assert service.exit_code == 75
     service.start()
     s = service.status("q")
-    assert s["state"] == "offline" and s["queued"] == ["first"]
-    assert "during a turn" in s["reason"]
+    assert s.state == "offline" and s.queued == ["first"]
+    assert s.reason is not None and "during a turn" in s.reason
     wait_for(
         lambda: any(
             "the runner stopped during the turns of q" in m for m in notified(service)
@@ -124,25 +128,25 @@ def test_queued_messages_survive_a_runner_restart_and_go_first(
     assert service.call("POST", "/v1/sessions/q/send", {"text": "second"}) == {
         "delivery": "queued"
     }
-    wait_for(lambda: service.status("q")["last_message"] == "echo: second")
+    wait_for(lambda: service.status("q").last_message == "echo: second")
     sent = [
-        e["text"]
+        e.body.text
         for e in service.events("q")
-        if e["kind"] == "prompt" and e["delivery"] == "sent"
+        if isinstance(e.body, Prompted) and e.body.delivery == "sent"
     ]
     assert sent == ["slow", "first", "second"]
-    assert service.status("q")["queued"] == []
+    assert service.status("q").queued == []
 
 
 def test_the_compaction_window_is_recorded(service: Service) -> None:
     # None set: the agent's own default, and nothing recorded.
     service.start_session("w", agent="windowed")
-    assert service.status("w")["compact_window"] is None
+    assert service.status("w").compact_window is None
     # The caller's (Sculpt's builders set 200k).
     service.start_session("v", agent="windowed", env={"WINDOW": "200000"})
-    assert service.status("v")["compact_window"] == 200000
+    assert service.status("v").compact_window == 200000
     service.start_session("n")
-    assert service.status("n")["compact_window"] is None
+    assert service.status("n").compact_window is None
 
 
 @pytest.fixture
@@ -182,4 +186,4 @@ def test_an_unanswered_request_is_told(strict: Service) -> None:
 
 def test_agents_run_with_the_agent_umask(strict: Service) -> None:
     strict.start_session("u", "umask")
-    assert strict.wait_state("u", "idle")["last_message"] == "umask 0027"
+    assert strict.wait_state("u", "idle").last_message == "umask 0027"

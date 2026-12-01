@@ -6,10 +6,10 @@ import json
 import os
 import time
 from pathlib import Path
-from typing import Any
 
 import pytest
-from agent_runner.api_types import StartRequest
+from agent_runner.api_types import SessionList, SessionSummary, StartRequest
+from agent_runner.base import JsonObject, JsonValue
 from agent_runner.config import KEEP_ENDED_SECONDS, Config
 from agent_runner.errors import RunnerError
 from agent_runner.events import Event, Prompted, State
@@ -34,7 +34,7 @@ def runner(tmp: Path) -> Runner:
     return Runner(config, Store(tmp / "state"), Notifier([]), Peers(str(tmp / "sock")))
 
 
-def start(tmp: Path, **fields: Any) -> StartRequest:
+def start(tmp: Path, **fields: JsonValue) -> StartRequest:
     return StartRequest.model_validate({"name": "job", "dir": str(tmp), **fields})
 
 
@@ -65,7 +65,7 @@ def test_check_gives_the_agent(tmp_path: Path) -> None:
         ),
     ],
 )
-def test_check_refuses(tmp_path: Path, fields: dict[str, Any], error: str) -> None:
+def test_check_refuses(tmp_path: Path, fields: JsonObject, error: str) -> None:
     with pytest.raises(RunnerError, match=error) as e:
         runner(tmp_path).check(start(tmp_path, **fields))
     assert e.value.status == 400
@@ -169,14 +169,15 @@ def test_starting_over_an_ended_session_clears_its_folder(service: Service) -> N
     service.start_session("s", "hello")
     service.wait_state("s", "idle")
     again = service.events("s")
-    assert again[0]["seq"] > first[-1]["seq"]
-    assert [e["kind"] for e in again].count("session") == 1
+    assert again[0].seq > first[-1].seq
+    assert [e.kind for e in again].count("session") == 1
 
 
 def test_summaries_are_oldest_first(service: Service) -> None:
     for name in ("b", "a", "c"):
         service.start_session(name)
-    listed = service.call("GET", "/v1/sessions")["sessions"]
-    assert [s["name"] for s in listed] == ["b", "a", "c"]
-    assert all(s["pending"] == 0 and s["alive"] for s in listed)
-    assert listed[0]["queued"] == [] and "last_message" not in listed[0]
+    # SessionList is strict: the answer has no field it doesn't name, last_message included.
+    listed = SessionList.model_validate(service.call("GET", "/v1/sessions")).sessions
+    assert [s.name for s in listed] == ["b", "a", "c"]
+    assert all(s.pending == 0 and s.alive for s in listed)
+    assert listed[0].queued == [] and "last_message" not in SessionSummary.model_fields

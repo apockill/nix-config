@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import asyncio
 from collections import defaultdict, deque
-from typing import Any
 
 from acp.connection import StreamDirection, StreamEvent
 from acp.exceptions import RequestError
@@ -27,7 +26,7 @@ from acp.schema import (
 )
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from .base import JsonObject, describe
+from .base import JsonObject, JsonValue, describe
 from .events import (
     AgentNotification,
     Body,
@@ -125,19 +124,20 @@ class Inbox:
                 self.asked_by_agent(method, message["id"], params)
             )
 
-    def notified_by_agent(self, method: str, params: Any) -> None:
+    def notified_by_agent(self, method: str, params: JsonValue) -> None:
         try:
             if method == UPDATE:
                 self.on_update(UpdateEnvelope.model_validate(params))
             elif method == WITHDRAW:
                 self.on_withdraw(CancelRequestNotification.model_validate(params))
             else:
-                self.emit(AgentNotification(method=method, params=params or {}))
+                note = {"method": method, "params": params or {}}
+                self.emit(AgentNotification.model_validate(note))
         except ValidationError as e:
             self.misfit(method, e)
 
     def asked_by_agent(
-        self, method: str, rpc_id: RpcId, params: Any
+        self, method: str, rpc_id: RpcId, params: JsonValue
     ) -> asyncio.Future[Reply] | None:
         """Park the request; None (and an error event) if it doesn't fit ACP."""
         try:
@@ -179,7 +179,9 @@ class Inbox:
             )
         )
 
-    async def handle(self, method: str, params: Any, is_notification: bool) -> Any:
+    async def handle(
+        self, method: str, params: JsonValue, is_notification: bool
+    ) -> Reply | None:
         """The SDK's handler, in a task per message: a parked request's reply, once it comes."""
         if is_notification:
             return None  # observe() has handled it

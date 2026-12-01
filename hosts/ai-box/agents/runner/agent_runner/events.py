@@ -15,7 +15,7 @@ finishing subagent work after end_turn).
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from acp.schema import (
     AcceptElicitationResponse,
@@ -154,8 +154,8 @@ class Resolved(Strict):
         return None if answer is None else acp_json(answer)
 
     @model_serializer(mode="wrap")
-    def _no_reason(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        out: dict[str, Any] = handler(self)
+    def _no_reason(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        out: dict[str, object] = handler(self)
         if out.get("reason") is None:
             out.pop("reason", None)  # given only when the runner dropped the request
         return out
@@ -177,8 +177,8 @@ class Failed(Strict):
     data: JsonValue = None
 
     @model_serializer(mode="wrap")
-    def _only_given(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        out: dict[str, Any] = handler(self)
+    def _only_given(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        out: dict[str, object] = handler(self)
         for key in ("error_kind", "data"):
             if out.get(key) is None:
                 out.pop(key, None)
@@ -233,7 +233,7 @@ class Event(Strict):
 
     @model_validator(mode="before")
     @classmethod
-    def _nest(cls, data: Any) -> Any:
+    def _nest(cls, data: object) -> object:
         """The flat wire form: the envelope's keys, the rest is the body."""
         if isinstance(data, dict) and "body" not in data:
             body = {k: v for k, v in data.items() if k not in ENVELOPE}
@@ -241,8 +241,8 @@ class Event(Strict):
         return data
 
     @model_serializer(mode="plain")
-    def _flat(self) -> dict[str, Any]:
-        body = self.body.model_dump(mode="json", by_alias=True)
+    def _flat(self) -> JsonObject:
+        body: JsonObject = self.body.model_dump(mode="json", by_alias=True)
         return {"seq": self.seq, "ts": self.ts, "session": self.session, **body}
 
 
@@ -254,7 +254,7 @@ class Heartbeat(Strict):
     seq: int
 
 
-def decode_streamed(data: Any) -> Event | Heartbeat:
+def decode_streamed(data: JsonValue) -> Event | Heartbeat:
     """A line of an events stream: an event, or a heartbeat (ValidationError if neither)."""
     if isinstance(data, dict) and data.get("kind") == "heartbeat":
         return Heartbeat.model_validate(data)

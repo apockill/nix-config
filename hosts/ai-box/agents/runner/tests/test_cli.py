@@ -43,8 +43,8 @@ def test_start_from_a_title_and_a_task_file(
     assert out[0] == "session: sites-the-thing"
     assert "name: sites-the-thing" in out and "origin: job: Sites: the thing" in out
     s = service.wait_state("sites-the-thing", "idle")
-    assert s["last_message"] == "echo: hello"
-    assert s["env"] == ["PATH", "TMPDIR"]
+    assert s.last_message == "echo: hello"
+    assert s.env == ["PATH", "TMPDIR"]
 
 
 def test_start_options(service: Service, capsys: pytest.CaptureFixture[str]) -> None:
@@ -54,15 +54,15 @@ def test_start_options(service: Service, capsys: pytest.CaptureFixture[str]) -> 
     argv += ["--session-meta", '{"k": 1}']
     assert agent(*argv) == 0
     s = service.wait_state("opts", "idle")
-    assert s["last_message"].startswith("RUNNER_TEST_VAR=yes")
-    assert (s["model"], s["mode"], s["origin"], s["session_meta"]) == (
+    assert s.last_message.startswith("RUNNER_TEST_VAR=yes")
+    assert (s.model, s.mode, s.origin, s.session_meta) == (
         "small",
         "plan",
         "test",
         {"k": 1},
     )
     assert agent("start", "idle-one", str(service.tmp)) == 0
-    assert service.status("idle-one")["turns"] == 0
+    assert service.status("idle-one").turns == 0
 
 
 @pytest.mark.parametrize(
@@ -123,7 +123,7 @@ def test_the_session_verbs(
     (service.tmp / "msg").write_text("from a file\n")
     assert agent("send", "--file", str(service.tmp / "msg"), "job") == 0
     service.wait_state("job", "idle")
-    assert service.status("job")["last_message"] == "echo: from a file"
+    assert service.status("job").last_message == "echo: from a file"
     capsys.readouterr()
     assert agent("status", "job", "--json") == 0
     status = json.loads(capsys.readouterr().out)
@@ -159,12 +159,12 @@ def test_answers(service: Service, capsys: pytest.CaptureFixture[str]) -> None:
     assert agent("status", "p") == 0
     assert "pending permission p1: touch x" in capsys.readouterr().out
     assert agent("answer", "p", "p1", "allow") == 0
-    said = service.wait_state("p", "idle")["last_message"].removeprefix("permission: ")
+    said = service.wait_state("p", "idle").last_message.removeprefix("permission: ")
     assert json.loads(said) == {"outcome": "selected", "optionId": "allow"}
     service.start_session("q", "question")
     service.wait_state("q", "waiting")
     assert agent("answer", "q", "q1", '{"colour": "blue"}') == 0
-    said = service.wait_state("q", "idle")["last_message"].removeprefix("question: ")
+    said = service.wait_state("q", "idle").last_message.removeprefix("question: ")
     assert json.loads(said) == {"action": "accept", "content": {"colour": "blue"}}
     capsys.readouterr()
     assert agent("answer", "q", "x1", "y") == 1
@@ -229,7 +229,7 @@ def test_a_limited_start_says_when_it_resets(
 def test_allow_runner(service: Service, capsys: pytest.CaptureFixture[str]) -> None:
     assert Agent(service)("start", "A", str(service.tmp), "--allow-runner") == 0
     assert "allow_runner: yes" in capsys.readouterr().out
-    assert service.status("a")["allow_runner"] is True
+    assert service.status("a").allow_runner is True
 
 
 def test_restart_refuses_while_a_turn_runs(

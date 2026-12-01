@@ -10,14 +10,17 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Literal
 
 import pytest
+from pydantic import BaseModel
 
 # The package from this source tree, wherever pytest runs from (`just test` from the repository's
 # root; the nix build from here).
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from agent_runner.api_types import SessionStatus
+from agent_runner.base import JsonObject, JsonValue
 from agent_runner.client import Client, ClientError
 from agent_runner.events import Event
 from agent_runner.server import Settings, serve
@@ -25,7 +28,10 @@ from agent_runner.server import Settings, serve
 FAKE = str(Path(__file__).with_name("fake_acp_agent.py"))
 
 
-def wait_for(check: Callable[[], Any], timeout: float = 15) -> Any:
+def wait_for[T](
+    check: Callable[[], T | Literal[False] | None], timeout: float = 15
+) -> T:
+    """`check`'s first truthy value, asked every 50 ms."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if value := check():
@@ -34,18 +40,36 @@ def wait_for(check: Callable[[], Any], timeout: float = 15) -> Any:
     raise AssertionError(f"timed out waiting for {check}")
 
 
-def fake_agent(**env: str) -> dict[str, Any]:
+def fake_agent(**env: str) -> JsonObject:
     return {
         "command": [sys.executable, FAKE],
-        "env": env,
+        "env": {**env},
         "transcript": "/t/{cwd_slug}/{session_id}.jsonl",
     }
+
+
+def dig(value: JsonValue, *path: str | int) -> JsonValue:
+    """The value at `path` in JSON, each step an object's key or a list's index."""
+    for step in path:
+        match value, step:
+            case dict(), str():
+                value = value[step]
+            case list(), int():
+                value = value[step]
+            case _:
+                raise AssertionError(f"no {step!r} in {value!r}")
+    return value
+
+
+def bodies[B: BaseModel](events: list[Event], kind: type[B]) -> list[B]:
+    """The bodies of `kind` among `events`, in order."""
+    return [e.body for e in events if isinstance(e.body, kind)]
 
 
 class Service:
     """The runner's service in a thread of its own."""
 
-    def __init__(self, tmp: Path, agents: dict[str, Any]) -> None:
+    def __init__(self, tmp: Path, agents: JsonObject) -> None:
         self.tmp = tmp
         self.socket = tmp / "run" / "sock"
         self.state = tmp / "state"
@@ -89,38 +113,37 @@ class Service:
             self.thread.join(20)
             self.thread = None
 
-    def call(self, method: str, path: str, body: Any = None) -> Any:
+    def call(self, method: str, path: str, body: JsonObject | None = None) -> JsonValue:
         return self.client.call(method, path, body)
 
     def start_session(
-        self, name: str, task: str | None = None, **extra: Any
-    ) -> dict[str, Any]:
-        body = {"name": name, "dir": str(self.tmp), **extra}
+        self, name: str, task: str | None = None, **extra: JsonValue
+    ) -> SessionStatus:
+        body: JsonObject = {"name": name, "dir": str(self.tmp), **extra}
         if task is not None:
             body["task"] = task
-        result: dict[str, Any] = self.call("POST", "/v1/sessions", body)
-        return result
+        return self.client.typed(SessionStatus, "POST", "/v1/sessions", body)
 
-    def status(self, name: str) -> dict[str, Any]:
-        result: dict[str, Any] = self.call("GET", f"/v1/sessions/{name}")
-        return result
+    def status(self, name: str) -> SessionStatus:
+        return self.client.status(name)
 
-    def wait_state(self, name: str, *states: str) -> dict[str, Any]:
-        result: dict[str, Any] = wait_for(
-            lambda: (s := self.status(name))["state"] in states and s
-        )
-        return result
+    def wait_state(self, name: str, *states: str) -> SessionStatus:
+        def reached() -> SessionStatus | None:
+            s = self.status(name)
+            return s if s.state in states else None
 
-    def events(self, name: str) -> list[dict[str, Any]]:
+        return wait_for(reached)
+
+    def events(self, name: str) -> list[Event]:
         stream = self.client.events(f"/v1/sessions/{name}/events?since=0")
-        return [e.model_dump(mode="json") for e in stream if isinstance(e, Event)]
+        return [e for e in stream if isinstance(e, Event)]
 
-    def agent_log(self) -> list[dict[str, Any]]:
+    def agent_log(self) -> list[JsonObject]:
         log = self.tmp / "fake.log"
         return [json.loads(line) for line in log.read_text().splitlines()]
 
 
-AGENTS = {
+AGENTS: JsonObject = {
     "steering": fake_agent(FAKE_STEERING="1"),
     "nosignin": fake_agent(FAKE_AUTH="fail-new"),
     "loadonly": fake_agent(FAKE_LOAD_ONLY="1"),

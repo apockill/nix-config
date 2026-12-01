@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import json
 import socket
-from typing import Any, NoReturn
+from typing import NoReturn
 
 import httpx
 import pytest
 from agent_runner import api
-from agent_runner.client import ClientError
+from agent_runner.api_types import Output
+from agent_runner.base import JsonObject, JsonValue
+from agent_runner.client import ClientError, refusal
 from agent_runner.errors import RunnerError
+from agent_runner.events import Event, Heartbeat
 from agent_runner.runner import Runner
 from conftest import Service
 
@@ -36,7 +39,9 @@ def raw(service: Service, request: bytes) -> bytes:
         return out
 
 
-def refused(service: Service, method: str, path: str, body: Any = None) -> ClientError:
+def refused(
+    service: Service, method: str, path: str, body: JsonObject | None = None
+) -> ClientError:
     with pytest.raises(ClientError) as e:
         service.call(method, path, body)
     return e.value
@@ -76,9 +81,10 @@ def test_unknown_fields_and_wrong_types_are_refused_by_name(service: Service) ->
     assert (e.status, str(e)) == (400, "why: Extra inputs are not permitted")
     e = refused(service, "POST", "/v1/sessions/s/cancel", {"now": True})
     assert (e.status, str(e)) == (400, "now: Extra inputs are not permitted")
-    e = refused(service, "POST", "/v1/sessions/s/requests/p1", ["allow"])
+    with http(service) as c:
+        e = refusal(c.post("/v1/sessions/s/requests/p1", json=["allow"]))
     assert (e.status, str(e)) == (400, "the body must be a JSON object")
-    assert service.status("s")["state"] == "idle"
+    assert service.status("s").state == "idle"
 
 
 def test_restart_takes_no_fields(service: Service) -> None:
@@ -150,10 +156,15 @@ def test_a_wrong_method(service: Service) -> None:
 def test_output_lines(service: Service) -> None:
     service.start_session("s", "hello")
     service.wait_state("s", "idle")
-    out = service.call("GET", "/v1/sessions/s/output")["lines"]
+
+    def output(query: str) -> list[str]:
+        path = f"/v1/sessions/s/output{query}"
+        return service.client.typed(Output, "GET", path).lines
+
+    out = output("")
     assert out == ["> hello", "echo: hello", "[turn ended: end_turn]"]
-    assert service.call("GET", "/v1/sessions/s/output?lines=1")["lines"] == out[-1:]
-    assert service.call("GET", "/v1/sessions/s/output?lines=0")["lines"] == []
+    assert output("?lines=1") == out[-1:]
+    assert output("?lines=0") == []
 
 
 def test_a_sessions_stream_has_only_its_events(service: Service) -> None:
@@ -162,7 +173,7 @@ def test_a_sessions_stream_has_only_its_events(service: Service) -> None:
     service.wait_state("a", "idle")
     service.wait_state("b", "idle")
     mine = service.events("a")
-    assert mine and {e["session"] for e in mine} == {"a"}
+    assert mine and {e.session for e in mine} == {"a"}
     with http(service) as c:
         r = c.get("/v1/events?since=0")
     assert r.headers["content-type"].startswith("application/x-ndjson")
@@ -171,10 +182,8 @@ def test_a_sessions_stream_has_only_its_events(service: Service) -> None:
     seqs = [e["seq"] for e in every]
     assert seqs == sorted(seqs)
     # since= skips what the client has seen.
-    later = list(service.client.events(f"/v1/sessions/a/events?since={mine[1]['seq']}"))
-    assert [e.seq for e in later if e.kind != "heartbeat"] == [
-        e["seq"] for e in mine[2:]
-    ]
+    later = list(service.client.events(f"/v1/sessions/a/events?since={mine[1].seq}"))
+    assert [e.seq for e in later if e.kind != "heartbeat"] == [e.seq for e in mine[2:]]
 
 
 def test_following_one_session_gets_only_its_live_events_and_heartbeats(
@@ -183,7 +192,7 @@ def test_following_one_session_gets_only_its_live_events_and_heartbeats(
     monkeypatch.setattr(api, "HEARTBEAT_SECONDS", 0.3)
     service.start_session("a")
     service.start_session("b")
-    got: list[dict[str, Any]] = []
+    got: list[JsonObject] = []
     with http(service) as c, c.stream("GET", "/v1/sessions/a/events?follow=1") as r:
         lines = r.iter_lines()
         service.call("POST", "/v1/sessions/b/send", {"text": "hi"})
@@ -194,10 +203,11 @@ def test_following_one_session_gets_only_its_live_events_and_heartbeats(
                 break
         while got[-1]["kind"] != "heartbeat":
             got.append(json.loads(next(lines)))
-    events = [e for e in got if e["kind"] != "heartbeat"]
-    assert {e["session"] for e in events} == {"a"}
+    events = [Event.model_validate(e) for e in got if e["kind"] != "heartbeat"]
+    assert {e.session for e in events} == {"a"}
     beat = got[-1]
-    assert set(beat) == {"kind", "ts", "seq"} and beat["seq"] >= events[-1]["seq"]
+    assert set(beat) == {"kind", "ts", "seq"}
+    assert Heartbeat.model_validate(beat).seq >= events[-1].seq
 
 
 def test_start_answers_201_with_the_session(service: Service) -> None:
@@ -224,7 +234,7 @@ def test_an_internal_error_is_a_500_and_the_service_goes_on(
     head, body = answer.split(b"\r\n\r\n", 1)
     assert head.startswith(b"HTTP/1.1 500")
     assert json.loads(body) == {"error": "internal error: RuntimeError('boom')"}
-    assert service.status("s")["name"] == "s"
+    assert service.status("s").name == "s"
 
 
 def test_the_cli_gets_an_internal_errors_message(
@@ -254,10 +264,13 @@ def test_the_schema_lists_every_route_with_its_models(service: Service) -> None:
         assert c.get("/docs").status_code == 404
         assert c.get("/redoc").status_code == 404
 
-    def model(content: dict[str, Any]) -> str:
+    def model(content: JsonValue) -> str:
         """The model a body or answer names, else its media type."""
+        assert isinstance(content, dict), content
         for media, of in content.items():
-            ref: str = of.get("schema", {}).get("$ref", media)
+            schema = of.get("schema") if isinstance(of, dict) else None
+            ref = schema.get("$ref", media) if isinstance(schema, dict) else media
+            assert isinstance(ref, str), ref
             return ref.removeprefix("#/components/schemas/")
         return "-"
 
