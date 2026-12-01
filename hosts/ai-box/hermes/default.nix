@@ -112,7 +112,7 @@ in
     ./home.nix # home-manager: git, gh (the coding agents: ../agents)
     ./arm-alert # the desk arm's alerts and an arm stuck out of its rest: Discord report
     ./email.nix # the agent's Gmail: email gateway, notify-alex, himalaya
-    ./discord-thread # discord-thread: closes a Discord thread after Hermes's reply
+    ./discord-tool # discord-tool: Discord actions beyond Hermes's tools (closing, renaming threads)
     ./github # GitHub as ailex-agent: gh, git identity
     ./card-lane # kanban cards assigned to coder run on the agent runner (aiBox.agents.cardLane)
     {
@@ -201,7 +201,8 @@ in
         # Gemini 3.8 Flash under antigravity (the local Gemma twice switched the projector off
         # mid-session). aiBox.hermesCron jobs pin this same model, so `hermes cron list` shows
         # what each one runs.
-      } // activeProvider.cron;
+      }
+      // activeProvider.cron;
 
       kanban.auto_decompose = false;
 
