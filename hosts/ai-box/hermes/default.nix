@@ -202,10 +202,6 @@ in
         # what each one runs.
       } // activeProvider.cron;
 
-      # The board never rewrites or splits a card on its own. With this on, a card blocked twice
-      # (a live-arm card waiting for Alex, 11-29/30) went to triage, was split into tasks for
-      # generic workers, and was rewritten without its arm-safety rules, then handed to one.
-      # Hermes splits and parks cards itself.
       kanban.auto_decompose = false;
 
       providers.local = {
