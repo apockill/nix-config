@@ -80,7 +80,7 @@ def test_a_missing_sign_in_fails_loudly(service: Service) -> None:
 def test_a_sign_in_rejected_on_the_first_prompt_fails_the_start(
     service: Service,
 ) -> None:
-    with pytest.raises(CliError, match="sign-in is missing or expired.*401"):
+    with pytest.raises(CliError, match=r"sign-in is missing or expired.*401"):
         service.start_session("bad", "auth")
     assert service.status("bad")["state"] == "failed"
     assert wait_for(

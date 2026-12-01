@@ -265,5 +265,8 @@ class Session(Turns):
             self.set_state("offline", reason)
 
 
+MINUTE = 60
+
+
 def duration(seconds: float) -> str:
-    return f"{seconds / 60:.0f} min" if seconds >= 60 else f"{seconds:.0f} s"
+    return f"{seconds / MINUTE:.0f} min" if seconds >= MINUTE else f"{seconds:.0f} s"

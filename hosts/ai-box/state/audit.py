@@ -155,7 +155,7 @@ def matches(path: Path, declared_path: Path) -> bool:
     """Does `declared_path` name `path`? Equal segments match, and a `*`
     segment in `declared_path` matches any one name."""
     return len(path.parts) == len(declared_path.parts) and all(
-        part == pattern or pattern == WILDCARD
+        pattern in (part, WILDCARD)
         for part, pattern in zip(path.parts, declared_path.parts, strict=True)
     )
 
@@ -321,6 +321,7 @@ def uncommitted_in_git_paths(declared: Mapping[Path, Declaration]) -> list[Path]
             ],
             capture_output=True,
             text=True,
+            check=False,
         )
         if result.returncode != 0:
             continue  # not a repo (yet), or git isn't available

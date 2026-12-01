@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import stat
 from pathlib import Path
 from typing import Any
@@ -53,7 +52,7 @@ def test_trust_folder_adds_the_folder_and_keeps_the_rest(tmp_path: Path) -> None
     assert data["theme"] == "dark"
     assert data["projects"]["/a"] == {"x": 1, "hasTrustDialogAccepted": True}
     assert data["projects"]["/b"] == {"hasTrustDialogAccepted": True}
-    assert stat.S_IMODE(os.stat(conf).st_mode) == 0o600
+    assert stat.S_IMODE(conf.stat().st_mode) == 0o600
 
 
 def test_trust_folder_creates_the_file_and_leaves_a_trusted_one_alone(
@@ -106,7 +105,7 @@ def test_trust_folder_fails_if_the_folder_never_stays_trusted(
     conf.write_text("{}")
     monkeypatch.setattr(vendors, "write_private", lambda path, text: None)
     with pytest.raises(
-        ValueError, match="/w doesn't stay trusted in .*: something rewrites"
+        ValueError, match=r"/w doesn't stay trusted in .*: something rewrites"
     ):
         trust_folder(conf, "/w")
 

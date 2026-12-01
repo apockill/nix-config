@@ -93,7 +93,7 @@ class Status:
     state = "idle"
     last_event_at = 1000.5
     reason = None
-    pending: list[object] = []
+    pending: tuple[object, ...] = ()
     limit: Limit | None = None
 
 

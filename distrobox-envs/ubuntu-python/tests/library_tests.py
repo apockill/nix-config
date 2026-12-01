@@ -41,7 +41,7 @@ def test_gymnasium() -> None:
     import gymnasium as gym
 
     env = gym.make("LunarLander-v3", render_mode="human")
-    observation, info = env.reset()
+    _observation, _info = env.reset()
 
     _episode_over = False
     for _ in range(3):
@@ -49,7 +49,7 @@ def test_gymnasium() -> None:
             env.action_space.sample()
         )  # agent policy that uses the observation and info
         assert action is not None
-        observation, reward, terminated, truncated, info = env.step(action)
+        _observation, _reward, terminated, truncated, _info = env.step(action)
 
         _episode_over = terminated or truncated
 

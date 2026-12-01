@@ -1,5 +1,4 @@
-# Lint/format settings for the Python in this repo (`just lint`, `just format`).
-# The tools/ package keeps its own pyproject.toml for packaging.
+# Lint and format settings, run by the build (./lint.nix).
 
 [tool.black]
 target-version = ["py313"]
@@ -8,14 +7,47 @@ target-version = ["py313"]
 target-version = "py313"
 
 [tool.ruff.lint]
-# Pyflakes + pycodestyle (ruff's defaults), plus import sorting, pyupgrade,
-# bugbear, and no blanket `# type: ignore` (PGH003: name the error codes).
-select = ["E4", "E7", "E9", "F", "I", "UP", "B", "PGH003"]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "PGH", "SIM", "RET", "PTH", "PL", "RUF"]
+
+[tool.ruff.lint.pylint]
+# Raised for the runner's CLI: one branch per verb, one statement per option.
+max-branches = 20
+max-statements = 60
+max-args = 6
+
+[tool.ruff.lint.per-file-ignores]
+# Tests compare against literal values.
+"**/test_*.py" = ["PLR2004"]
+"**/tests/*.py" = ["PLR2004"]
+# Scripted fake agent: one branch per script, log open for the process's life.
+"**/tests/fake_acp_agent.py" = ["PLR0911", "PLR0912", "PLR0915", "RET502", "RET503", "SIM115"]
+# Each test imports its own library.
+"distrobox-envs/ubuntu-python/tests/library_tests.py" = ["PLC0415"]
+# pydantic models; ruff can't see their base class.
+"hosts/ai-box/agents/runner/agent_runner/{api_types,config,store}.py" = ["RUF012"]
 
 [tool.mypy]
 python_version = "3.13"
-disallow_untyped_defs = true
-# Scripts run in environments (Nix shells, the distrobox) whose third-party
-# packages aren't installed where lint runs.
-ignore_missing_imports = true
+strict = true
 warn_unused_ignores = true
+plugins = ["pydantic.mypy"]
+mypy_path = "$MYPY_CONFIG_FILE_DIR/hosts/ai-box/agents/runner"
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+
+# Only installed in the distrobox.
+[[tool.mypy.overrides]]
+module = ["cv2", "numpy", "torch", "genesis", "gymnasium", "PIL"]
+ignore_missing_imports = true
+
+# No type stubs.
+[[tool.mypy.overrides]]
+module = ["asciimatics.*", "magic"]
+ignore_missing_imports = true
+
+# Subclasses untyped asciimatics widgets.
+[[tool.mypy.overrides]]
+module = "tools.file_explorer"
+disallow_subclassing_any = false

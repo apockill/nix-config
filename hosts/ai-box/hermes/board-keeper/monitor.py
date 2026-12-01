@@ -12,12 +12,23 @@ import time
 
 BIN = "/etc/profiles/per-user/hermes/bin"
 HOME = "/var/lib/hermes"
-ENV = {**os.environ, "PATH": f"{BIN}:/run/current-system/sw/bin:{os.environ.get('PATH', '')}"}
+ENV = {
+    **os.environ,
+    "PATH": f"{BIN}:/run/current-system/sw/bin:{os.environ.get('PATH', '')}",
+}
 
 
 def run(*args: str, cwd: str = HOME) -> str | None:
     try:
-        r = subprocess.run(list(args), cwd=cwd, env=ENV, capture_output=True, text=True, timeout=90)
+        r = subprocess.run(
+            list(args),
+            cwd=cwd,
+            env=ENV,
+            capture_output=True,
+            text=True,
+            timeout=90,
+            check=False,
+        )
     except (OSError, subprocess.TimeoutExpired):
         return None
     return r.stdout if r.returncode == 0 else None
@@ -35,7 +46,7 @@ else:
         for line in board.splitlines()
         if " t_" in f" {line}" and not any(s in line for s in (" done ", " archived "))
     )
-    out += ["## cards"] + cards
+    out += ["## cards", *cards]
 
 lab = run(f"{HOME}/workspace/bin/lab-stretch", "status")
 if lab is None:
@@ -45,22 +56,37 @@ else:
 
 prs: list[str] = []
 for repo in ("apockill/ai-box-apps", "apockill/nix-config"):
-    got = run("gh", "pr", "list", "--repo", repo, "--state", "open", "--json",
-              "number,title,reviewDecision", "-q",
-              '.[]|"\\(.number) \\(.reviewDecision) \\(.title[0:70])"')
+    got = run(
+        "gh",
+        "pr",
+        "list",
+        "--repo",
+        repo,
+        "--state",
+        "open",
+        "--json",
+        "number,title,reviewDecision",
+        "-q",
+        '.[]|"\\(.number) \\(.reviewDecision) \\(.title[0:70])"',
+    )
     if got is None:
         unreadable.append(f"prs {repo}")
     else:
         prs += [f"{repo.split('/')[1]}#{line}" for line in got.splitlines()]
-out += ["## pull requests"] + sorted(prs)
+out += ["## pull requests", *sorted(prs)]
 
 jobs = run("agent", "list")
 if jobs is None:
     unreadable.append("agent jobs")
 else:
-    running = sorted({ln.split()[0] for ln in jobs.splitlines()
-                      if "running" in ln.lower() and ln.split()})
-    out += ["## running jobs"] + running
+    running = sorted(
+        {
+            ln.split()[0]
+            for ln in jobs.splitlines()
+            if "running" in ln.lower() and ln.split()
+        }
+    )
+    out += ["## running jobs", *running]
 
 if unreadable:
     out.append("unreadable: " + ", ".join(unreadable))

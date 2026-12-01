@@ -25,15 +25,11 @@ format:
     black .
     nix shell --inputs-from . nixpkgs#ruff -c ruff check --select I --fix --quiet .
 
-# Python lint: ruff, black (check only), and mypy with typed functions required.
-# Tools come from this flake's nixpkgs. mypy runs once per directory, because
-# several standalone scripts share a name (monitor.py).
+# Python lint: ruff, black (check only) and mypy --strict, the same build that
+# `nix flake check` and ai-box's system build run (./lint.nix). Files git doesn't
+# track yet aren't in it.
 lint:
-    nix shell --inputs-from . nixpkgs#ruff nixpkgs#black nixpkgs#mypy -c sh -c '\
-      ruff check . && black --check --quiet . && \
-      for dir in $(git ls-files "*.py" | xargs -n1 dirname | sort -u); do \
-        mypy "$dir" || exit 1; \
-      done'
+    nix build --no-link -L .#checks.$(nix eval --raw --impure --expr builtins.currentSystem).python-lint
 
 # Python unit tests, with pytest from this flake's nixpkgs (nothing to install).
 test:

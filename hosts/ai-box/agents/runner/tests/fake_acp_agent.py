@@ -17,6 +17,7 @@ the agent's tree (double fork). "umask" says the agent's umask. A prompt with li
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import subprocess
@@ -24,12 +25,13 @@ import sys
 import threading
 import time
 import uuid
+from pathlib import Path
 from typing import Any
 
 lock = threading.Lock()
 answers: dict[int, Any] = {}
 answered = threading.Condition(lock)
-next_id = 1000
+request_ids = itertools.count(1000)
 cancelled = threading.Event()
 
 
@@ -60,11 +62,8 @@ def say(session: str, text: str) -> None:
 
 
 def next_request_id() -> int:
-    global next_id
     with lock:
-        rid = next_id
-        next_id += 1
-    return rid
+        return next(request_ids)
 
 
 def ask(method: str, params: dict[str, Any]) -> Any:
@@ -93,7 +92,9 @@ print(head.split(b"\\r\\n")[0].decode(), body.decode())
 def call_runner(sock: str, path: str, escaped: bool) -> str:
     if not escaped:
         run = [sys.executable, "-c", CALL, sock, path]
-        return subprocess.run(run, capture_output=True, text=True).stdout.strip()
+        return subprocess.run(
+            run, capture_output=True, text=True, check=False
+        ).stdout.strip()
     # Leave the agent's tree: a child forks the caller and exits, so the caller is reparented.
     read, write = os.pipe()
     if os.fork() == 0:
@@ -271,7 +272,7 @@ def model_option(current: str) -> dict[str, Any]:
 
 
 def main() -> None:
-    log = open(os.environ["FAKE_LOG"], "a") if os.environ.get("FAKE_LOG") else None
+    log = Path(os.environ["FAKE_LOG"]).open("a") if os.environ.get("FAKE_LOG") else None
     for line in sys.stdin:
         msg = json.loads(line)
         if log:

@@ -18,9 +18,9 @@ import pytest
 # root; the nix build from here).
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from agent_runner.client import Client, ClientError  # noqa: E402
-from agent_runner.events import Event  # noqa: E402
-from agent_runner.server import Settings, serve  # noqa: E402
+from agent_runner.client import Client, ClientError
+from agent_runner.events import Event
+from agent_runner.server import Settings, serve
 
 FAKE = str(Path(__file__).with_name("fake_acp_agent.py"))
 

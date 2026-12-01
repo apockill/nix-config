@@ -9,12 +9,13 @@ nothing; they show up only on the portal status page.
 import json
 import os
 import time
+from pathlib import Path
 
-STATE = os.environ.get("APPS_HEALTH_DIR", "/var/lib/apps-health")
+STATE = Path(os.environ.get("APPS_HEALTH_DIR", "/var/lib/apps-health"))
 STALE_S = 300
 
 try:
-    with open(f"{STATE}/status.json") as f:
+    with (STATE / "status.json").open() as f:
         status = json.load(f)
 except (OSError, ValueError):
     print("PROBLEM: apps runner has no status file (is ai-box-apps-runner running?)")
@@ -33,7 +34,7 @@ failed = {
 if failed:
     last = {}
     try:
-        with open(f"{STATE}/events.jsonl") as f:
+        with (STATE / "events.jsonl").open() as f:
             for line in f:
                 e = json.loads(line)
                 if (

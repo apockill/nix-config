@@ -47,7 +47,7 @@ def parse_arguments() -> argparse.Namespace:
         "-i",
         "--start-dir",
         type=Path,
-        default=Path("."),
+        default=Path(),
         help="The root directory to analyze for the tree structure.",
     )
     parser.add_argument(

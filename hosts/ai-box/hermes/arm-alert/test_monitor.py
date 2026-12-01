@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import monitor
 
 REST = [27.59, 46.59, 41.64, 12.3, -84.19, -5.62]
@@ -14,7 +16,7 @@ def state(
     moved_ago: float = 3600.0,
     move_state: str = "done",
     gripper: str = "ok",
-) -> dict:
+) -> dict[str, Any]:
     return {
         "connection": "connected",
         "power": power,

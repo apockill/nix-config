@@ -59,11 +59,10 @@ def parse_mounts(text: str) -> list[list[Path]]:
     """
     by_device: dict[str, list[Path]] = {}
     for line in text.splitlines():
-        fields = line.split()
-        if len(fields) < 3 or fields[2] not in DISK_FILESYSTEMS:
-            continue
-        point = MOUNT_ESCAPE.sub(lambda m: chr(int(m.group(1), 8)), fields[1])
-        by_device.setdefault(fields[0], []).append(Path(point))
+        match line.split():
+            case [device, escaped, fstype, *_] if fstype in DISK_FILESYSTEMS:
+                point = MOUNT_ESCAPE.sub(lambda m: chr(int(m.group(1), 8)), escaped)
+                by_device.setdefault(device, []).append(Path(point))
     return [
         sorted(points, key=lambda p: (len(str(p)), str(p)))
         for points in by_device.values()
