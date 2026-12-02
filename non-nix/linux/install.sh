@@ -2,7 +2,7 @@
 set -e
 
 # --- Variables ---
-DOTFILES_DIR="/home/alexthiele/nix-config/non-nix"
+DOTFILES_DIR="/home/alexthiele/nix-config/non-nix/linux"
 
 # --- symlink file mapping ---
 source_files=(
