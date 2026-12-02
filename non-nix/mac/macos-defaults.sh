@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
 
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+WALLPAPER="$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)/wallpapers/7680x2160-wallpaper.png"
+
 # Mission Control / Spaces (required by PaperWM.spoon)
 # Disable "Automatically rearrange Spaces based on most recent use"
 defaults write com.apple.dock mru-spaces -bool false
@@ -14,6 +17,11 @@ defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad TrackpadThreeF
 defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad TrackpadFourFingerHorizSwipeGesture -int 2
 defaults -currentHost write NSGlobalDomain com.apple.trackpad.threeFingerHorizSwipeGesture -int 0
 defaults -currentHost write NSGlobalDomain com.apple.trackpad.fourFingerHorizSwipeGesture -int 2
+
+# Wallpaper (sets all currently active desktops/displays)
+if [ -f "$WALLPAPER" ]; then
+  osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$WALLPAPER\""
+fi
 
 # Restart Dock / Mission Control so Spaces settings apply immediately
 killall Dock
