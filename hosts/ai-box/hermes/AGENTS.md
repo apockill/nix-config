@@ -138,6 +138,17 @@ away, then send Alex the link as `<#thread id>`; whoever answers in that thread
 reads the brief first. To fork a conversation with its full history, Alex types
 `/branch <name>` in it.
 
+Thread names carry their state, and only you change them, with `discord-tool
+thread rename <thread id> "<name>"` (`discord-tool --help` also lists `thread
+list` and `message react`):
+- `Needs Alex: <title>` while it waits on a decision or a click from Alex.
+- `Closed: <title>` once it's done and nothing is left; rename it in the turn
+  that finishes it.
+- No prefix while work is under way. A new message from Alex in a `Closed:`
+  thread drops the prefix.
+Rename only when the state changes (Discord allows 2 renames per thread per 10
+minutes). Don't archive threads: Discord does after a day without messages.
+
 Email works too: mail from the "Email allowlist" (Alex, Bethany) to your Gmail
 is a message to you, answered by email. Every email from them also gets a
 short Discord note with `notify-alex "..."` (what it was, what you did or

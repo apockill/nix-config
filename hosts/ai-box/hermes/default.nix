@@ -112,7 +112,7 @@ in
     ./home.nix # home-manager: git, gh (the coding agents: ../agents)
     ./arm-alert # the desk arm's alerts and an arm stuck out of its rest: Discord report
     ./email.nix # the agent's Gmail: email gateway, notify-alex, himalaya
-    ./discord-tool # discord-tool: Discord actions beyond Hermes's tools (closing, renaming threads)
+    ./discord-tool # discord-tool: Discord actions beyond Hermes's tools (rename, list threads; react)
     ./github # GitHub as ailex-agent: gh, git identity
     ./card-lane # kanban cards assigned to coder run on the agent runner (aiBox.agents.cardLane)
     {

@@ -1,4 +1,0 @@
-name: discord-thread-close
-description: At the end of a turn in a Discord thread Hermes was asked to close, start archiving it (discord-tool thread close)
-events:
-  - agent:end

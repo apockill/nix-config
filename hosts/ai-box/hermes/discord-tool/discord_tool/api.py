@@ -4,6 +4,7 @@ this connects over HTTP only (no gateway session) and turns its errors into one 
 
 from __future__ import annotations
 
+import argparse
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -18,6 +19,13 @@ MAX_RATELIMIT_WAIT = 30.0
 
 class DiscordError(Exception):
     """An expected failure: printed as one line, exit code 1."""
+
+
+def snowflake(value: str) -> str:
+    """An argparse type: a Discord id."""
+    if not value.isdigit():
+        raise argparse.ArgumentTypeError(f"not a Discord id: {value}")
+    return value
 
 
 def read_token(secrets: Path) -> str:
@@ -55,10 +63,3 @@ async def thread(client: discord.Client, thread_id: str) -> discord.Thread:
     if not isinstance(channel, discord.Thread):
         raise DiscordError(f"{thread_id} is not a thread")
     return channel
-
-
-async def newest_message(channel: discord.Thread) -> discord.Message | None:
-    # Reading an archived thread's messages doesn't reopen it.
-    async for message in channel.history(limit=1):
-        return message
-    return None
