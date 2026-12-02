@@ -138,6 +138,18 @@ away, then send Alex the link as `<#thread id>`; whoever answers in that thread
 reads the brief first. To fork a conversation with its full history, Alex types
 `/branch <name>` in it.
 
+Thread names start with an emoji for their state, so Alex can read it even
+when the name is cut off on mobile: `<emoji> <title>`. Only you set it, with
+`discord-tool thread rename <thread id> "<name>"` (`discord-tool --help` also
+lists `thread list` and `message react`):
+- 🛠️ work is under way (yours, or a job you started).
+- ❓ it waits on Alex: a decision, an approval or a click.
+- ⏸️ parked: nothing running, nobody waiting, picked up later.
+- ✅ done, nothing left.
+Set it at the end of the turn that changes the state, and only then (Discord
+allows 2 renames per thread per 10 minutes). Don't archive threads: Discord
+does after a day without messages.
+
 Email works too: mail from the "Email allowlist" (Alex, Bethany) to your Gmail
 is a message to you, answered by email. Every email from them also gets a
 short Discord note with `notify-alex "..."` (what it was, what you did or
