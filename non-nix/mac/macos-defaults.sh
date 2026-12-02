@@ -10,6 +10,11 @@ defaults write com.apple.dock mru-spaces -bool false
 # Enable "Displays have separate Spaces"
 defaults write com.apple.spaces spans-displays -bool false
 
+# Disable macOS native drag-to-edge / Option-drag window snapping (fights PaperWM)
+defaults write com.apple.WindowManager EnableTilingByEdgeDrag -bool false
+defaults write com.apple.WindowManager EnableTopTilingByEdgeDrag -bool false
+defaults write com.apple.WindowManager EnableTilingOptionAccelerator -bool false
+
 # Trackpad: free 3-finger horizontal swipe for PaperWM, use 4-finger for Spaces
 defaults write com.apple.AppleMultitouchTrackpad TrackpadThreeFingerHorizSwipeGesture -int 0
 defaults write com.apple.AppleMultitouchTrackpad TrackpadFourFingerHorizSwipeGesture -int 2
@@ -23,5 +28,6 @@ if [ -f "$WALLPAPER" ]; then
   osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$WALLPAPER\""
 fi
 
-# Restart Dock / Mission Control so Spaces settings apply immediately
+# Restart Dock / WindowManager so Spaces & tiling settings apply immediately
 killall Dock
+killall WindowManager 2>/dev/null || true

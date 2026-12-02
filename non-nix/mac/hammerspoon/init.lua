@@ -18,6 +18,15 @@ PaperWM.swipe_fingers = 3
 PaperWM.swipe_gain = 1.0
 PaperWM.window_gap = 8
 
+-- Mouse controls (for external mouse / docked use without trackpad):
+--   Option+Cmd + drag anywhere on a window -> smoothly slide the whole strip
+--   Option+Cmd + scroll wheel              -> scroll the strip left/right
+--   Option+Cmd+Shift + drag a window       -> lift out and drop in a new tiled slot
+PaperWM.drag_window = { "alt", "cmd" }
+PaperWM.scroll_window = { "alt", "cmd" }
+PaperWM.scroll_gain = 10.0
+PaperWM.lift_window = { "alt", "cmd", "shift" }
+
 PaperWM:bindHotkeys(PaperWM.default_hotkeys)
 PaperWM:start()
 
