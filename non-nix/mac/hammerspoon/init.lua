@@ -65,6 +65,34 @@ PaperWM.scroll_window = { "alt", "cmd" }
 PaperWM.scroll_gain = 40.0
 PaperWM.lift_window = { "alt", "cmd", "shift" }
 
+-- Ensure at least 4 user Spaces exist on the primary display (matches Linux 4-workspace setup)
+local function ensureFourSpaces()
+    pcall(function()
+        local scr = hs.screen.mainScreen()
+        if not scr then return end
+        local uuid = scr:getUUID()
+        local function countUserSpaces()
+            local n = 0
+            for _, sid in ipairs((hs.spaces.allSpaces() or {})[uuid] or {}) do
+                if hs.spaces.spaceType(sid) == "user" then
+                    n = n + 1
+                end
+            end
+            return n
+        end
+        for _ = 1, 4 do
+            local cur = countUserSpaces()
+            if cur >= 4 then break end
+            local ok = hs.spaces.addSpaceToScreen(scr, false)
+            if not ok then break end
+            hs.timer.usleep(250000)
+            if countUserSpaces() <= cur then break end
+        end
+    end)
+end
+
+ensureFourSpaces()
+
 PaperWM.window_filter:setAppFilter("Hammerspoon", { rejectTitles = "^DesktopLiveWallpaper$" })
 local hotkeys = {}
 for action, binding in pairs(PaperWM.default_hotkeys) do
@@ -80,6 +108,54 @@ for i = 1, 4 do
 end
 PaperWM:bindHotkeys(hotkeys)
 PaperWM:start()
+
+-- Linux-style Ctrl+1..9 tab switching in non-terminal GUI apps (e.g. Chrome),
+-- posted directly to the frontmost app PID so it bypasses global Cmd+1..4 Space hotkeys
+-- while passing raw Ctrl+1..9 untouched to terminals.
+local TERMINAL_BUNDLE_IDS = {
+    ["com.apple.Terminal"] = true,
+    ["com.googlecode.iterm2"] = true,
+    ["com.mitchellh.ghostty"] = true,
+    ["net.kovidgoyal.kitty"] = true,
+    ["org.alacritty"] = true,
+    ["com.github.wez.wezterm"] = true,
+    ["dev.warp.Warp-Stable"] = true,
+    ["co.zeit.hyper"] = true,
+}
+
+local DIGIT_KEYCODES = {}
+for i = 1, 9 do
+    local d = tostring(i)
+    local kc = hs.keycodes.map[d]
+    if kc then
+        DIGIT_KEYCODES[kc] = d
+    end
+end
+
+CtrlTabWatcher = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function(ev)
+    local digit = DIGIT_KEYCODES[ev:getKeyCode()]
+    if not digit then return false end
+
+    local flags = ev:getFlags()
+    if not flags.ctrl or flags.cmd or flags.alt or flags.shift or flags.fn then
+        return false
+    end
+
+    local app = hs.application.frontmostApplication()
+    if not app then return false end
+    local bid = app:bundleID()
+    if bid and TERMINAL_BUNDLE_IDS[bid] then
+        return false
+    end
+
+    local down = hs.eventtap.event.newKeyEvent({ "cmd" }, digit, true)
+    down:setFlags({ cmd = true })
+    down:post(app)
+    local up = hs.eventtap.event.newKeyEvent({ "cmd" }, digit, false)
+    up:setFlags({ cmd = true })
+    up:post(app)
+    return true
+end):start()
 
 -- AC-only animated WebGL2 desktop wallpaper (zero GPU usage on battery)
 DesktopWallpaper = dofile(hs.configdir .. "/desktop_live.lua"):start()
