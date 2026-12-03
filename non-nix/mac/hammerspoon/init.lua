@@ -173,10 +173,9 @@ end
 --   * Tracks exact 1:1 cursor coordinates (event:location()) with 120Hz frame
 --     coalescing + direct AXPosition so Cmd+click+drag stays glued to the mouse
 --     with zero event-queue backlog on high-polling mice.
---   * Adds a 120Hz exponential ease-out interpolator for discrete mouse wheels
---     on Cmd+scroll (and 1:1 coalesced pixel deltas for continuous trackpads).
+--   * Column-steps PaperWM focus on Cmd+scroll anywhere, or bare scroll over
+--     the top menu bar / bottom Dock strip (matching GNOME PaperWM panel scroll).
 local DRAG_INTERVAL = 1 / 120
-local SCROLL_INTERVAL = 1 / 60
 
 PaperWM.events.swipeHandler = function(self)
     local swipe_coro, screen_frame = nil, nil
@@ -350,175 +349,77 @@ end
 
 PaperWM.events.scrollHandler = function(self)
     local ScrollWheel  = hs.eventtap.event.types.scrollWheel
-    local FlagsChanged = hs.eventtap.event.types.flagsChanged
     local DeltaAxis1   = hs.eventtap.event.properties.scrollWheelEventDeltaAxis1
     local DeltaAxis2   = hs.eventtap.event.properties.scrollWheelEventDeltaAxis2
     local PointAxis1   = hs.eventtap.event.properties.scrollWheelEventPointDeltaAxis1
     local PointAxis2   = hs.eventtap.event.properties.scrollWheelEventPointDeltaAxis2
     local IsContinuous = hs.eventtap.event.properties.scrollWheelEventIsContinuous
 
-    -- Exact 2nd-order critically damped spring (zero overshoot, C1-continuous
-    -- velocity so rapid wheel notches blend into a steady cruise instead of
-    -- sawtooth accel/decel spikes). omega=28 reaches peak velocity in ~36ms
-    -- and settles ~95% in ~170ms.
-    local SPRING_OMEGA = 28.0
-    local CONTINUOUS_GAIN = 2.0
+    local DISCRETE_COOLDOWN = 0.08
+    local CONTINUOUS_COOLDOWN = 0.16
+    local CONTINUOUS_THRESHOLD = 40
 
-    local flags_watcher, scroll_coro = nil, nil
-    local smoothTimer, lastTickTime = nil, nil
-    local remainingDx = 0
-    local velocity = 0
-    local continuousDx = 0
-    local finalizeWhenSettled = false
+    local lastStepTime = 0
+    local continuousAcc = 0
 
-    local function stopSmoothTimer()
-        if smoothTimer then
-            smoothTimer:stop()
-            smoothTimer = nil
-        end
-        lastTickTime = nil
-    end
-
-    local function stopFlagsWatcher()
-        if flags_watcher then
-            flags_watcher:stop()
-            flags_watcher = nil
-        end
-    end
-
-    local function finalizeScroll()
-        stopSmoothTimer()
-        stopFlagsWatcher()
-        remainingDx = 0
-        velocity = 0
-        continuousDx = 0
-        finalizeWhenSettled = false
-        if scroll_coro then
-            scroll_coro(nil)
-            scroll_coro = nil
-        end
-    end
-
-    local function modsStillHeld()
-        local needed = self.scroll_window or {}
-        local cur = hs.eventtap.checkKeyboardModifiers()
-        for _, m in ipairs(needed) do
-            if not cur[m] then return false end
-        end
-        return true
-    end
-
-    local function stepScroll()
-        if not scroll_coro then
-            stopSmoothTimer()
-            return
-        end
-
-        local now = hs.timer.secondsSinceEpoch()
-        local dt = lastTickTime and (now - lastTickTime) or SCROLL_INTERVAL
-        if dt < 0.001 then dt = SCROLL_INTERVAL end
-        if dt > 0.05 then dt = 0.05 end
-        lastTickTime = now
-
-        local step = 0
-        if continuousDx ~= 0 then
-            step = step + continuousDx
-            continuousDx = 0
-        end
-
-        if remainingDx ~= 0 or velocity ~= 0 then
-            if math.abs(remainingDx) < 0.75 and math.abs(velocity) < 15 then
-                step = step + remainingDx
-                remainingDx = 0
-                velocity = 0
-            else
-                -- Analytical critically damped spring step (unconditionally stable)
-                local e0 = -remainingDx
-                local v0 = velocity
-                local exp = math.exp(-SPRING_OMEGA * dt)
-                local temp = v0 + SPRING_OMEGA * e0
-                local e1 = (e0 + temp * dt) * exp
-                local v1 = (v0 - SPRING_OMEGA * temp * dt) * exp
-                step = step + (e1 - e0)
-                remainingDx = -e1
-                velocity = v1
+    local function isCursorOnBarOrDock(event)
+        local loc = event:location()
+        for _, scr in ipairs(hs.screen.allScreens()) do
+            local ff = scr:fullFrame()
+            if loc.x >= ff.x and loc.x < ff.x + ff.w
+                and loc.y >= ff.y and loc.y < ff.y + ff.h
+            then
+                local f = scr:frame()
+                return loc.y < f.y or loc.y >= (f.y + f.h)
+                    or loc.x < f.x or loc.x >= (f.x + f.w)
             end
         end
-
-        if step ~= 0 then
-            scroll_coro(step)
-        end
-
-        local settled = (remainingDx == 0 and velocity == 0 and continuousDx == 0)
-        if settled then
-            if finalizeWhenSettled or not modsStillHeld() then
-                finalizeScroll()
-            else
-                stopSmoothTimer()
-            end
-        end
+        return false
     end
 
-    local function ensureSmoothTimer()
-        if smoothTimer then return end
-        lastTickTime = hs.timer.secondsSinceEpoch()
-        stepScroll()
-        if scroll_coro and (remainingDx ~= 0 or velocity ~= 0 or continuousDx ~= 0) then
-            smoothTimer = hs.timer.doEvery(SCROLL_INTERVAL, stepScroll)
-        end
+    local function stepColumn(dir)
+        hs.timer.doAfter(0, function()
+            local Direction = self.windows.Direction
+            self.windows.focusWindow(dir > 0 and Direction.LEFT or Direction.RIGHT)
+        end)
     end
 
     return function(event)
-        local delete_event = false
-        if self.scroll_window and event:getType() == ScrollWheel
-            and event:getFlags():containExactly(self.scroll_window or {})
-        then
-            delete_event = true
-            finalizeWhenSettled = false
+        if not (self.scroll_window and event:getType() == ScrollWheel) then
+            return false
+        end
+        local flags = event:getFlags()
+        local isCmdScroll = flags:containExactly(self.scroll_window or {})
+        local isBarScroll = (not isCmdScroll) and flags:containExactly({}) and isCursorOnBarOrDock(event)
+        if not (isCmdScroll or isBarScroll) then
+            return false
+        end
 
-            if not scroll_coro then
-                local focused_window = hs.window.focusedWindow()
-                local focused_index = focused_window and self.state.windowIndex(focused_window)
-                local screen = focused_index and hs.screen(hs.spaces.spaceDisplay(focused_index.space))
-                if not screen then
-                    return delete_event
-                end
-                scroll_coro = coroutine.wrap(fastSlideWindows)
-                scroll_coro(self, focused_index.space, screen:frame(), buildSpaceWindowMap(focused_index.space))
+        local now = hs.timer.secondsSinceEpoch()
+        local isCont = event:getProperty(IsContinuous) or 0
+        if isCont ~= 0 then
+            local p1 = event:getProperty(PointAxis1) or 0
+            local p2 = event:getProperty(PointAxis2) or 0
+            local pd = (math.abs(p1) > math.abs(p2)) and p1 or p2
+            if pd == 0 then return true end
+            if now - lastStepTime < CONTINUOUS_COOLDOWN then return true end
+            continuousAcc = continuousAcc + pd
+            if math.abs(continuousAcc) >= CONTINUOUS_THRESHOLD then
+                local dir = continuousAcc > 0 and 1 or -1
+                continuousAcc = 0
+                lastStepTime = now
+                stepColumn(dir)
             end
-
-            local isCont = event:getProperty(IsContinuous) or 0
-            if isCont ~= 0 then
-                local p1 = event:getProperty(PointAxis1) or 0
-                local p2 = event:getProperty(PointAxis2) or 0
-                local pd = (math.abs(p1) > math.abs(p2)) and p1 or p2
-                continuousDx = continuousDx + (pd * CONTINUOUS_GAIN)
-            else
-                local d1 = event:getProperty(DeltaAxis1) or 0
-                local d2 = event:getProperty(DeltaAxis2) or 0
-                local delta = (math.abs(d1) > math.abs(d2)) and d1 or d2
-                remainingDx = remainingDx + (delta * (self.scroll_gain or 40))
-            end
-
-            ensureSmoothTimer()
-
-            if not flags_watcher then
-                flags_watcher = hs.eventtap.new({ FlagsChanged }, function(fev)
-                    if not fev:getFlags():contain(self.scroll_window or {}) then
-                        stopFlagsWatcher()
-                        if remainingDx == 0 and velocity == 0 and continuousDx == 0 then
-                            finalizeScroll()
-                        else
-                            -- Let the brief spring glide finish smoothly before snapping
-                            finalizeWhenSettled = true
-                            ensureSmoothTimer()
-                        end
-                    end
-                    return false
-                end):start()
+        else
+            local d1 = event:getProperty(DeltaAxis1) or 0
+            local d2 = event:getProperty(DeltaAxis2) or 0
+            local delta = (math.abs(d1) > math.abs(d2)) and d1 or d2
+            if delta ~= 0 and (now - lastStepTime >= DISCRETE_COOLDOWN) then
+                lastStepTime = now
+                stepColumn(delta > 0 and 1 or -1)
             end
         end
-        return delete_event
+        return true
     end
 end
 
