@@ -90,24 +90,52 @@ local function fastSlideWindows(self, space, screen_frame, winMap, frameMap)
         if window then
             self.state.uiWatcherStop(id)
             local frame = frameMap[id] or window:frame()
-            table.insert(windows, { window = window, frame = frame, x = x })
+            table.insert(windows, {
+                window = window,
+                axWin  = hs.axuielement.windowElement(window),
+                frame  = frame,
+                pos    = { x = frame.x, y = frame.y },
+                x      = x,
+            })
             table.insert(rawWindows, window)
         end
     end
 
+    -- Sort left-to-right so we can iterate in travel direction and prevent
+    -- transient mid-frame overlap between adjacent windows on macOS WindowServer.
+    table.sort(windows, function(a, b) return a.x < b.x end)
+
     local restoreAX = disableEnhancedUIForApps(rawWindows)
+
+    local function moveItem(item, dx)
+        item.x = item.x + dx
+        local clamped = math.max(left_margin - item.frame.w, math.min(item.x, right_margin))
+        local new_x = math.floor(clamped + 0.5)
+        if new_x ~= item.frame.x then
+            item.frame.x = new_x
+            item.pos.x = new_x
+            if item.axWin then
+                item.axWin:setAttributeValue("AXPosition", item.pos)
+            else
+                item.window:setTopLeft(new_x, item.frame.y)
+            end
+        end
+    end
 
     while true do
         local dx = coroutine.yield()
         if not dx then break end
-        if dx ~= 0 then
-            for _, item in ipairs(windows) do
-                item.x = item.x + dx
-                local new_x = math.max(left_margin - item.frame.w, math.min(item.x, right_margin))
-                if new_x ~= item.frame.x then
-                    item.frame.x = new_x
-                    item.window:setTopLeft(new_x, item.frame.y)
-                end
+        if dx > 0 then
+            -- Sliding right: move trailing (leftmost) windows first so a delayed
+            -- Chrome window briefly tucks under its neighbor instead of flashing
+            -- a widened wallpaper gap.
+            for i = 1, #windows do
+                moveItem(windows[i], dx)
+            end
+        elseif dx < 0 then
+            -- Sliding left: move trailing (rightmost) windows first
+            for i = #windows, 1, -1 do
+                moveItem(windows[i], dx)
             end
         end
     end
@@ -140,9 +168,15 @@ local function fastSlideWindows(self, space, screen_frame, winMap, frameMap)
     end
 end
 
--- Override PaperWM's swipeHandler, mouseHandler, and scrollHandler to eliminate
--- the ~100-400ms hs.window.get(id) startup freeze on Cmd+click+drag, Cmd+scroll,
--- and 3-finger trackpad swipes.
+-- Override PaperWM's swipeHandler, mouseHandler, and scrollHandler:
+--   * Eliminates the ~100-400ms hs.window.get(id) startup freeze.
+--   * Tracks exact 1:1 cursor coordinates (event:location()) with 120Hz frame
+--     coalescing + direct AXPosition so Cmd+click+drag stays glued to the mouse
+--     with zero event-queue backlog on high-polling mice.
+--   * Column-steps PaperWM focus on Cmd+scroll anywhere, or bare scroll over
+--     the top menu bar / bottom Dock strip (matching GNOME PaperWM panel scroll).
+local DRAG_INTERVAL = 1 / 120
+
 PaperWM.events.swipeHandler = function(self)
     local swipe_coro, screen_frame = nil, nil
     return function(_id, swipeType, dx, dy)
@@ -168,9 +202,64 @@ PaperWM.events.mouseHandler = function(self)
     local LeftMouseDown    = hs.eventtap.event.types.leftMouseDown
     local LeftMouseDragged = hs.eventtap.event.types.leftMouseDragged
     local LeftMouseUp      = hs.eventtap.event.types.leftMouseUp
-    local MouseEventDeltaX = hs.eventtap.event.properties.mouseEventDeltaX
-    local MouseEventDeltaY = hs.eventtap.event.properties.mouseEventDeltaY
-    local lift_window, drag_coro = nil, nil
+
+    local lift_window, lift_ax, lift_pos = nil, nil, nil
+    local liftAppliedX, liftAppliedY, liftLatestX, liftLatestY = nil, nil, nil, nil
+    local drag_coro = nil
+    local dragAppliedX, dragLatestX = nil, nil
+    local dragTimer, idleTicks = nil, 0
+
+    local function stopDragTimer()
+        if dragTimer then
+            dragTimer:stop()
+            dragTimer = nil
+        end
+        idleTicks = 0
+    end
+
+    local function flushDrag()
+        local moved = false
+        if drag_coro and dragLatestX and dragAppliedX then
+            local dx = dragLatestX - dragAppliedX
+            if dx ~= 0 then
+                dragAppliedX = dragLatestX
+                drag_coro(dx)
+                moved = true
+            end
+        elseif lift_window and liftLatestX and liftAppliedX then
+            local dx = liftLatestX - liftAppliedX
+            local dy = liftLatestY - liftAppliedY
+            if dx ~= 0 or dy ~= 0 then
+                liftAppliedX, liftAppliedY = liftLatestX, liftLatestY
+                lift_pos.x = lift_pos.x + dx
+                lift_pos.y = lift_pos.y + dy
+                if lift_ax then
+                    lift_ax:setAttributeValue("AXPosition", lift_pos)
+                else
+                    lift_window:setTopLeft(lift_pos.x, lift_pos.y)
+                end
+                moved = true
+            end
+        end
+        return moved
+    end
+
+    local function ensureDragTimer()
+        if dragTimer then return end
+        idleTicks = 0
+        -- Leading-edge flush: apply first pixel immediately (0ms start latency)
+        flushDrag()
+        dragTimer = hs.timer.doEvery(DRAG_INTERVAL, function()
+            if flushDrag() then
+                idleTicks = 0
+            else
+                idleTicks = idleTicks + 1
+                if idleTicks >= 3 then
+                    stopDragTimer()
+                end
+            end
+        end)
+    end
 
     local function windowUnderCursorFast(event)
         local cursor = hs.geometry.new(event:location())
@@ -203,6 +292,10 @@ PaperWM.events.mouseHandler = function(self)
             if self.drag_window and flags:containExactly(self.drag_window) then
                 local drag_window, space, screen, winMap, frameMap = windowUnderCursorFast(event)
                 if drag_window and space and screen then
+                    stopDragTimer()
+                    local loc = event:location()
+                    dragAppliedX = loc.x
+                    dragLatestX  = loc.x
                     drag_coro = coroutine.wrap(fastSlideWindows)
                     drag_coro(self, space, screen:frame(), winMap, frameMap)
                     delete_event = true
@@ -210,31 +303,43 @@ PaperWM.events.mouseHandler = function(self)
             elseif self.lift_window and flags:containExactly(self.lift_window) then
                 local win = windowUnderCursorFast(event)
                 if win then
+                    stopDragTimer()
+                    local loc = event:location()
+                    local f = win:frame()
                     lift_window = win
+                    lift_ax = hs.axuielement.windowElement(win)
+                    lift_pos = { x = f.x, y = f.y }
+                    liftAppliedX, liftAppliedY = loc.x, loc.y
+                    liftLatestX, liftLatestY   = loc.x, loc.y
                     self.floating.toggleFloating(lift_window)
                     delete_event = true
                 end
             end
         elseif et == LeftMouseDragged then
             if drag_coro then
-                drag_coro(event:getProperty(MouseEventDeltaX))
+                dragLatestX = event:location().x
+                ensureDragTimer()
                 delete_event = true
             elseif lift_window then
-                local frame = lift_window:frame()
-                lift_window:setTopLeft(
-                    frame.x + event:getProperty(MouseEventDeltaX),
-                    frame.y + event:getProperty(MouseEventDeltaY)
-                )
+                local loc = event:location()
+                liftLatestX, liftLatestY = loc.x, loc.y
+                ensureDragTimer()
                 delete_event = true
             end
         elseif et == LeftMouseUp then
             if drag_coro then
+                stopDragTimer()
+                flushDrag()
                 drag_coro(nil)
                 drag_coro = nil
+                dragAppliedX, dragLatestX = nil, nil
                 delete_event = true
             elseif lift_window then
+                stopDragTimer()
+                flushDrag()
                 self.floating.toggleFloating(lift_window)
-                lift_window = nil
+                lift_window, lift_ax, lift_pos = nil, nil, nil
+                liftAppliedX, liftAppliedY, liftLatestX, liftLatestY = nil, nil, nil, nil
                 delete_event = true
             end
         end
@@ -244,48 +349,77 @@ end
 
 PaperWM.events.scrollHandler = function(self)
     local ScrollWheel  = hs.eventtap.event.types.scrollWheel
-    local FlagsChanged = hs.eventtap.event.types.flagsChanged
     local DeltaAxis1   = hs.eventtap.event.properties.scrollWheelEventDeltaAxis1
     local DeltaAxis2   = hs.eventtap.event.properties.scrollWheelEventDeltaAxis2
-    local flags_watcher, scroll_coro = nil, nil
+    local PointAxis1   = hs.eventtap.event.properties.scrollWheelEventPointDeltaAxis1
+    local PointAxis2   = hs.eventtap.event.properties.scrollWheelEventPointDeltaAxis2
+    local IsContinuous = hs.eventtap.event.properties.scrollWheelEventIsContinuous
 
-    return function(event)
-        local delete_event = false
-        if self.scroll_window and event:getType() == ScrollWheel
-            and event:getFlags():containExactly(self.scroll_window or {})
-        then
-            delete_event = true
-            if not scroll_coro then
-                local focused_window = hs.window.focusedWindow()
-                local focused_index = focused_window and self.state.windowIndex(focused_window)
-                local screen = focused_index and hs.screen(hs.spaces.spaceDisplay(focused_index.space))
-                if not screen then
-                    return delete_event
-                end
-                scroll_coro = coroutine.wrap(fastSlideWindows)
-                scroll_coro(self, focused_index.space, screen:frame(), buildSpaceWindowMap(focused_index.space))
-            end
-            local d1 = event:getProperty(DeltaAxis1)
-            local d2 = event:getProperty(DeltaAxis2)
-            local delta = (math.abs(d1) > math.abs(d2)) and d1 or d2
-            scroll_coro(delta * (self.scroll_gain or 1))
-            if not flags_watcher then
-                flags_watcher = hs.eventtap.new({ FlagsChanged }, function(fev)
-                    if not fev:getFlags():contain(self.scroll_window or {}) then
-                        if scroll_coro then
-                            scroll_coro(nil)
-                            scroll_coro = nil
-                        end
-                        if flags_watcher then
-                            flags_watcher:stop()
-                            flags_watcher = nil
-                        end
-                    end
-                    return false
-                end):start()
+    local DISCRETE_COOLDOWN = 0.08
+    local CONTINUOUS_COOLDOWN = 0.16
+    local CONTINUOUS_THRESHOLD = 40
+
+    local lastStepTime = 0
+    local continuousAcc = 0
+
+    local function isCursorOnBarOrDock(event)
+        local loc = event:location()
+        for _, scr in ipairs(hs.screen.allScreens()) do
+            local ff = scr:fullFrame()
+            if loc.x >= ff.x and loc.x < ff.x + ff.w
+                and loc.y >= ff.y and loc.y < ff.y + ff.h
+            then
+                local f = scr:frame()
+                return loc.y < f.y or loc.y >= (f.y + f.h)
+                    or loc.x < f.x or loc.x >= (f.x + f.w)
             end
         end
-        return delete_event
+        return false
+    end
+
+    local function stepColumn(dir)
+        hs.timer.doAfter(0, function()
+            local Direction = self.windows.Direction
+            self.windows.focusWindow(dir > 0 and Direction.LEFT or Direction.RIGHT)
+        end)
+    end
+
+    return function(event)
+        if not (self.scroll_window and event:getType() == ScrollWheel) then
+            return false
+        end
+        local flags = event:getFlags()
+        local isCmdScroll = flags:containExactly(self.scroll_window or {})
+        local isBarScroll = (not isCmdScroll) and flags:containExactly({}) and isCursorOnBarOrDock(event)
+        if not (isCmdScroll or isBarScroll) then
+            return false
+        end
+
+        local now = hs.timer.secondsSinceEpoch()
+        local isCont = event:getProperty(IsContinuous) or 0
+        if isCont ~= 0 then
+            local p1 = event:getProperty(PointAxis1) or 0
+            local p2 = event:getProperty(PointAxis2) or 0
+            local pd = (math.abs(p1) > math.abs(p2)) and p1 or p2
+            if pd == 0 then return true end
+            if now - lastStepTime < CONTINUOUS_COOLDOWN then return true end
+            continuousAcc = continuousAcc + pd
+            if math.abs(continuousAcc) >= CONTINUOUS_THRESHOLD then
+                local dir = continuousAcc > 0 and 1 or -1
+                continuousAcc = 0
+                lastStepTime = now
+                stepColumn(dir)
+            end
+        else
+            local d1 = event:getProperty(DeltaAxis1) or 0
+            local d2 = event:getProperty(DeltaAxis2) or 0
+            local delta = (math.abs(d1) > math.abs(d2)) and d1 or d2
+            if delta ~= 0 and (now - lastStepTime >= DISCRETE_COOLDOWN) then
+                lastStepTime = now
+                stepColumn(delta > 0 and 1 or -1)
+            end
+        end
+        return true
     end
 end
 
@@ -334,21 +468,30 @@ PaperWM:start()
 -- Start SecureInput-immune Carbon hotkey modals, mouse routing, and global hotkeys
 LinuxKeys.start()
 
--- AC-only animated WebGL2 desktop wallpaper (zero GPU usage on battery)
+-- AC-only animated .mov desktop wallpaper (zero GPU usage on battery)
 DesktopWallpaper = dofile(hs.configdir .. "/desktop_live.lua"):start()
 
 -- Sloppy focus (focus follows mouse) for PaperWM tiled windows.
--- Hovering a partially-visible window focuses it so PaperWM slides it into view,
--- while ignoring 1px off-screen edge slivers, drags, and modifier chords.
-local sloppyFocusTimer = nil
-local lastSloppyFocusTime = 0
-local SLOPPY_FOCUS_DELAY = 0.08
-local SLOPPY_FOCUS_COOLDOWN = 0.35
+-- Near-instant (~1ms, leading-edge 60Hz throttled — fires while the cursor is
+-- still moving instead of waiting for the mouse to stop) using PaperWM's cached
+-- windowList instead of slow hs.window.orderedWindows(). Preserves safety around
+-- floating dialogs/popups, 1px off-screen slivers, drags, and modifier chords.
+local sloppyCheckPending = false
+local lastSloppyCheckTime = 0
+local slideGuardUntil = 0
+local lastFocusedId = nil
+local lastFocusedFrame = nil
+local SLOPPY_THROTTLE = 1 / 60
+
+local function pointInFrame(pos, f)
+    return f and pos.x >= f.x and pos.x <= f.x2 and pos.y >= f.y and pos.y <= f.y2
+end
 
 local function focusWindowUnderCursor()
-    sloppyFocusTimer = nil
+    sloppyCheckPending = false
     local now = hs.timer.secondsSinceEpoch()
-    if now - lastSloppyFocusTime < SLOPPY_FOCUS_COOLDOWN then return end
+    lastSloppyCheckTime = now
+    if now < slideGuardUntil then return end
     if next(hs.mouse.getButtons()) ~= nil then return end
 
     local mods = hs.eventtap.checkKeyboardModifiers()
@@ -358,37 +501,95 @@ local function focusWindowUnderCursor()
     local screen = hs.mouse.getCurrentScreen()
     if not screen then return end
     local sf = screen:frame()
-    -- Skip menu bar and outermost 4px edges (where PaperWM parks off-screen slivers)
-    if pos.y < sf.y or pos.x <= sf.x + 4 or pos.x >= sf.x2 - 4 then return end
-
-    local topWin = nil
-    for _, win in ipairs(hs.window.orderedWindows()) do
-        if win:isVisible()
-            and win:title() ~= "DesktopLiveWallpaper"
-            and hs.geometry.point(pos):inside(win:frame())
-        then
-            topWin = win
-            break
-        end
+    -- Skip menu bar, Dock strip, and outermost 4px edges (where PaperWM parks slivers)
+    if pos.y < sf.y or pos.y >= sf.y2 or pos.x <= sf.x + 4 or pos.x >= sf.x2 - 4 then
+        return
     end
-    if not topWin then return end
 
     local focused = hs.window.focusedWindow()
-    if focused and topWin:id() == focused:id() then return end
+    local focusedId = focused and focused:id()
+    if focusedId then
+        if focusedId ~= lastFocusedId or not lastFocusedFrame then
+            lastFocusedId = focusedId
+            lastFocusedFrame = focused:frame()
+        end
+        -- Fast path: cursor is still inside the currently focused window (0 AX IPC)
+        if pointInFrame(pos, lastFocusedFrame) then
+            -- Re-verify frame only if cursor is near edges? No: focused window
+            -- only changes frame on tile/resize/drag, which is rare; if cursor
+            -- stays inside the focused PaperWM or floating window, nothing to do.
+            local fresh = focused:frame()
+            lastFocusedFrame = fresh
+            if pointInFrame(pos, fresh) then
+                return
+            end
+        end
+    else
+        lastFocusedId = nil
+        lastFocusedFrame = nil
+    end
 
-    -- Only auto-focus PaperWM-tiled windows with enough visible area (not 1px edge slivers)
-    if not PaperWM.state.windowIndex(topWin) then return end
-    local wf = topWin:frame()
-    local visibleW = math.min(wf.x2, sf.x2) - math.max(wf.x, sf.x)
+    local space = hs.spaces.activeSpaceOnScreen(screen)
+    if not space then return end
+    local cols = PaperWM.state.windowList(space)
+    if not cols then return end
+
+    -- Find PaperWM-tiled window under cursor (check active row first in stacked columns)
+    local targetWin, targetFrame = nil, nil
+    for colIdx, col in ipairs(cols) do
+        local isStacked = PaperWM.state.isStacked and PaperWM.state.isStacked(space, colIdx)
+        if isStacked and PaperWM.state.activeRow then
+            local activeRow = PaperWM.state.activeRow(space, colIdx)
+            local aw = col[activeRow]
+            if aw then
+                local f = aw:frame()
+                if pointInFrame(pos, f) then
+                    targetWin, targetFrame = aw, f
+                    break
+                end
+            end
+        end
+        for _, win in ipairs(col) do
+            local f = win:frame()
+            if pointInFrame(pos, f) then
+                targetWin, targetFrame = win, f
+                break
+            end
+        end
+        if targetWin then break end
+    end
+
+    if not targetWin or not targetFrame then return end
+    if focusedId and targetWin:id() == focusedId then
+        lastFocusedFrame = targetFrame
+        return
+    end
+
+    -- Ignore 1px off-screen edge slivers
+    local visibleW = math.min(targetFrame.x2, sf.x2) - math.max(targetFrame.x, sf.x)
     if visibleW < 40 then return end
 
-    lastSloppyFocusTime = now
-    topWin:focus()
+    -- Only apply a brief slide guard if focusing this partially off-screen window
+    -- will trigger PaperWM to slide it onto screen (fully visible = 0ms cooldown)
+    if targetFrame.x < sf.x or targetFrame.x2 > sf.x2 then
+        slideGuardUntil = now + (hs.window.animationDuration or 0.2) + 0.04
+    end
+
+    lastFocusedId = targetWin:id()
+    lastFocusedFrame = targetFrame
+    targetWin:focus()
 end
 
 SloppyFocusWatcher = hs.eventtap.new({ hs.eventtap.event.types.mouseMoved }, function()
-    if sloppyFocusTimer then sloppyFocusTimer:stop() end
-    sloppyFocusTimer = hs.timer.doAfter(SLOPPY_FOCUS_DELAY, focusWindowUnderCursor)
+    if sloppyCheckPending then return false end
+    local now = hs.timer.secondsSinceEpoch()
+    local elapsed = now - lastSloppyCheckTime
+    sloppyCheckPending = true
+    if elapsed >= SLOPPY_THROTTLE then
+        hs.timer.doAfter(0, focusWindowUnderCursor)
+    else
+        hs.timer.doAfter(SLOPPY_THROTTLE - elapsed, focusWindowUnderCursor)
+    end
     return false
 end):start()
 

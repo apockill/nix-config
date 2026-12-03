@@ -4,9 +4,13 @@ set -eu
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 WALLPAPER="$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)/wallpapers/7680x2160-wallpaper.png"
 
-# Mission Control / Spaces (required by PaperWM.spoon)
+# Mission Control / Spaces / Dock (required by PaperWM.spoon)
 # Disable "Automatically rearrange Spaces based on most recent use"
 defaults write com.apple.dock mru-spaces -bool false
+# Auto-hide Dock with instant hover and snappy animation (reclaims full vertical height for PaperWM)
+defaults write com.apple.dock autohide -bool true
+defaults write com.apple.dock autohide-delay -float 0
+defaults write com.apple.dock autohide-time-modifier -float 0.15
 # Enable "Displays have separate Spaces"
 defaults write com.apple.spaces spans-displays -bool false
 # Disable macOS default Ctrl+Left/Right Space-switching shortcuts (IDs 79..82)
@@ -56,3 +60,4 @@ killall Dock
 killall WindowManager 2>/dev/null || true
 # Wait briefly for Dock to respawn so Hammerspoon's hs.spaces can bind cleanly on reload
 sleep 2
+osascript -e 'tell application "System Events" to set autohide of dock preferences to true' 2>/dev/null || true
