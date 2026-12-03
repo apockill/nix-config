@@ -23,6 +23,15 @@ defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad TrackpadFourFi
 defaults -currentHost write NSGlobalDomain com.apple.trackpad.threeFingerHorizSwipeGesture -int 0
 defaults -currentHost write NSGlobalDomain com.apple.trackpad.fourFingerHorizSwipeGesture -int 2
 
+# UnnaturalScrollWheels: invert mouse wheel vertically (keep trackpad natural),
+# disable sluggish mouse scroll acceleration, 3 lines per click, launch at login
+defaults write com.theron.UnnaturalScrollWheels InvertVerticalScroll -bool true
+defaults write com.theron.UnnaturalScrollWheels InvertHorizonalScroll -bool false
+defaults write com.theron.UnnaturalScrollWheels DisableScrollAccel -bool true
+defaults write com.theron.UnnaturalScrollWheels ScrollLines -int 3
+defaults write com.theron.UnnaturalScrollWheels LaunchAtLogin -bool true
+defaults write com.theron.UnnaturalScrollWheels ShowMenuBarIcon -bool true
+
 # Wallpaper (sets all currently active desktops/displays)
 if [ -f "$WALLPAPER" ]; then
   osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$WALLPAPER\""
