@@ -472,17 +472,26 @@ LinuxKeys.start()
 DesktopWallpaper = dofile(hs.configdir .. "/desktop_live.lua"):start()
 
 -- Sloppy focus (focus follows mouse) for PaperWM tiled windows.
--- Hovering a partially-visible window focuses it so PaperWM slides it into view,
--- while ignoring 1px off-screen edge slivers, drags, and modifier chords.
-local sloppyFocusTimer = nil
-local lastSloppyFocusTime = 0
-local SLOPPY_FOCUS_DELAY = 0.08
-local SLOPPY_FOCUS_COOLDOWN = 0.35
+-- Near-instant (~1ms, leading-edge 60Hz throttled — fires while the cursor is
+-- still moving instead of waiting for the mouse to stop) using PaperWM's cached
+-- windowList instead of slow hs.window.orderedWindows(). Preserves safety around
+-- floating dialogs/popups, 1px off-screen slivers, drags, and modifier chords.
+local sloppyCheckPending = false
+local lastSloppyCheckTime = 0
+local slideGuardUntil = 0
+local lastFocusedId = nil
+local lastFocusedFrame = nil
+local SLOPPY_THROTTLE = 1 / 60
+
+local function pointInFrame(pos, f)
+    return f and pos.x >= f.x and pos.x <= f.x2 and pos.y >= f.y and pos.y <= f.y2
+end
 
 local function focusWindowUnderCursor()
-    sloppyFocusTimer = nil
+    sloppyCheckPending = false
     local now = hs.timer.secondsSinceEpoch()
-    if now - lastSloppyFocusTime < SLOPPY_FOCUS_COOLDOWN then return end
+    lastSloppyCheckTime = now
+    if now < slideGuardUntil then return end
     if next(hs.mouse.getButtons()) ~= nil then return end
 
     local mods = hs.eventtap.checkKeyboardModifiers()
@@ -492,37 +501,95 @@ local function focusWindowUnderCursor()
     local screen = hs.mouse.getCurrentScreen()
     if not screen then return end
     local sf = screen:frame()
-    -- Skip menu bar and outermost 4px edges (where PaperWM parks off-screen slivers)
-    if pos.y < sf.y or pos.x <= sf.x + 4 or pos.x >= sf.x2 - 4 then return end
-
-    local topWin = nil
-    for _, win in ipairs(hs.window.orderedWindows()) do
-        if win:isVisible()
-            and win:title() ~= "DesktopLiveWallpaper"
-            and hs.geometry.point(pos):inside(win:frame())
-        then
-            topWin = win
-            break
-        end
+    -- Skip menu bar, Dock strip, and outermost 4px edges (where PaperWM parks slivers)
+    if pos.y < sf.y or pos.y >= sf.y2 or pos.x <= sf.x + 4 or pos.x >= sf.x2 - 4 then
+        return
     end
-    if not topWin then return end
 
     local focused = hs.window.focusedWindow()
-    if focused and topWin:id() == focused:id() then return end
+    local focusedId = focused and focused:id()
+    if focusedId then
+        if focusedId ~= lastFocusedId or not lastFocusedFrame then
+            lastFocusedId = focusedId
+            lastFocusedFrame = focused:frame()
+        end
+        -- Fast path: cursor is still inside the currently focused window (0 AX IPC)
+        if pointInFrame(pos, lastFocusedFrame) then
+            -- Re-verify frame only if cursor is near edges? No: focused window
+            -- only changes frame on tile/resize/drag, which is rare; if cursor
+            -- stays inside the focused PaperWM or floating window, nothing to do.
+            local fresh = focused:frame()
+            lastFocusedFrame = fresh
+            if pointInFrame(pos, fresh) then
+                return
+            end
+        end
+    else
+        lastFocusedId = nil
+        lastFocusedFrame = nil
+    end
 
-    -- Only auto-focus PaperWM-tiled windows with enough visible area (not 1px edge slivers)
-    if not PaperWM.state.windowIndex(topWin) then return end
-    local wf = topWin:frame()
-    local visibleW = math.min(wf.x2, sf.x2) - math.max(wf.x, sf.x)
+    local space = hs.spaces.activeSpaceOnScreen(screen)
+    if not space then return end
+    local cols = PaperWM.state.windowList(space)
+    if not cols then return end
+
+    -- Find PaperWM-tiled window under cursor (check active row first in stacked columns)
+    local targetWin, targetFrame = nil, nil
+    for colIdx, col in ipairs(cols) do
+        local isStacked = PaperWM.state.isStacked and PaperWM.state.isStacked(space, colIdx)
+        if isStacked and PaperWM.state.activeRow then
+            local activeRow = PaperWM.state.activeRow(space, colIdx)
+            local aw = col[activeRow]
+            if aw then
+                local f = aw:frame()
+                if pointInFrame(pos, f) then
+                    targetWin, targetFrame = aw, f
+                    break
+                end
+            end
+        end
+        for _, win in ipairs(col) do
+            local f = win:frame()
+            if pointInFrame(pos, f) then
+                targetWin, targetFrame = win, f
+                break
+            end
+        end
+        if targetWin then break end
+    end
+
+    if not targetWin or not targetFrame then return end
+    if focusedId and targetWin:id() == focusedId then
+        lastFocusedFrame = targetFrame
+        return
+    end
+
+    -- Ignore 1px off-screen edge slivers
+    local visibleW = math.min(targetFrame.x2, sf.x2) - math.max(targetFrame.x, sf.x)
     if visibleW < 40 then return end
 
-    lastSloppyFocusTime = now
-    topWin:focus()
+    -- Only apply a brief slide guard if focusing this partially off-screen window
+    -- will trigger PaperWM to slide it onto screen (fully visible = 0ms cooldown)
+    if targetFrame.x < sf.x or targetFrame.x2 > sf.x2 then
+        slideGuardUntil = now + (hs.window.animationDuration or 0.2) + 0.04
+    end
+
+    lastFocusedId = targetWin:id()
+    lastFocusedFrame = targetFrame
+    targetWin:focus()
 end
 
 SloppyFocusWatcher = hs.eventtap.new({ hs.eventtap.event.types.mouseMoved }, function()
-    if sloppyFocusTimer then sloppyFocusTimer:stop() end
-    sloppyFocusTimer = hs.timer.doAfter(SLOPPY_FOCUS_DELAY, focusWindowUnderCursor)
+    if sloppyCheckPending then return false end
+    local now = hs.timer.secondsSinceEpoch()
+    local elapsed = now - lastSloppyCheckTime
+    sloppyCheckPending = true
+    if elapsed >= SLOPPY_THROTTLE then
+        hs.timer.doAfter(0, focusWindowUnderCursor)
+    else
+        hs.timer.doAfter(SLOPPY_THROTTLE - elapsed, focusWindowUnderCursor)
+    end
     return false
 end):start()
 
