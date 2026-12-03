@@ -1,13 +1,15 @@
 -- desktop_live.lua
--- Standalone Hammerspoon module for serving and rendering the animated WebGL2
--- desktop wallpaper on macOS.
+-- Standalone Hammerspoon module for rendering the animated .mov desktop
+-- wallpaper on macOS.
 --
 -- Features:
---   * Serves the repository locally over 127.0.0.1 via hs.httpserver on a
---     random free TCP port (no CORS issues, no Bonjour advertisement).
+--   * Serves the video and poster locally over 127.0.0.1 via hs.httpserver on
+--     a random free TCP port with HTTP 206 byte-range support (no Bonjour
+--     advertisement, no external HTML file required).
 --   * Spawns a borderless, non-activating, click-through hs.webview at
 --     hs.canvas.windowLevels.desktopIcon - 1 on every connected display,
---     rendering /wallpapers/animated/index.html.
+--     looping /wallpapers/5120x1440-wallpaper-animated.mov via hardware HEVC
+--     decode (the same .mov used by install-lockscreen.sh).
 --   * AC-power only: watches hs.battery.watcher and renders ONLY while
 --     hs.battery.powerSource() == "AC Power". On battery power (or while the
 --     display is asleep / locked), webviews are torn down and the local HTTP
@@ -22,24 +24,22 @@
 
 local M = {}
 
-M.ENTRY_PATH = "wallpapers/animated/index.html"
+M.VIDEO_PATH = "wallpapers/5120x1440-wallpaper-animated.mov"
+M.POSTER_PATH = "wallpapers/5120x1440-wallpaper.jpg"
 M.WINDOW_TITLE = "DesktopLiveWallpaper"
 
+-- Cap open-ended byte-range responses so Lua never loads the entire video into RAM.
+local MAX_RANGE_CHUNK = 2 * 1024 * 1024
+
 local MIME_TYPES = {
-    html = "text/html; charset=utf-8",
-    htm  = "text/html; charset=utf-8",
-    js   = "application/javascript; charset=utf-8",
-    mjs  = "application/javascript; charset=utf-8",
-    css  = "text/css; charset=utf-8",
-    json = "application/json; charset=utf-8",
+    mov  = "video/quicktime",
+    mp4  = "video/mp4",
+    m4v  = "video/x-m4v",
+    webm = "video/webm",
     png  = "image/png",
     jpg  = "image/jpeg",
     jpeg = "image/jpeg",
     webp = "image/webp",
-    svg  = "image/svg+xml",
-    ico  = "image/x-icon",
-    wasm = "application/wasm",
-    txt  = "text/plain; charset=utf-8",
 }
 
 local state = {
@@ -125,6 +125,19 @@ local function mimeForPath(path)
     return "application/octet-stream"
 end
 
+local function getHeaderCI(headers, name)
+    if type(headers) ~= "table" then
+        return nil
+    end
+    local lower = name:lower()
+    for k, v in pairs(headers) do
+        if type(k) == "string" and k:lower() == lower then
+            return v
+        end
+    end
+    return nil
+end
+
 local function isOnACPower()
     if not hs.battery or not hs.battery.powerSource then
         return true
@@ -136,10 +149,111 @@ local function buildWallpaperURL()
     if not state.boundPort or state.boundPort <= 0 then
         return nil
     end
-    return string.format("http://127.0.0.1:%d/%s", state.boundPort, M.ENTRY_PATH)
+    return string.format("http://127.0.0.1:%d/", state.boundPort)
 end
 
-local function handleHttpRequest(method, rawPath, _headers, _body)
+local function renderPlayerHTML()
+    return string.format([[<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%%;
+    height: 100%%;
+    overflow: hidden;
+    background: #04060d;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+  }
+  video {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+  <video id="bg" autoplay loop muted playsinline preload="auto" poster="/%s">
+    <source src="/%s" type="video/quicktime">
+  </video>
+  <script>
+    (function() {
+      var v = document.getElementById('bg');
+      v.muted = true;
+      var kick = function() {
+        if (v.paused) {
+          var p = v.play();
+          if (p && p.catch) p.catch(function() {});
+        }
+      };
+      v.addEventListener('loadeddata', kick);
+      v.addEventListener('canplay', kick);
+      v.addEventListener('stalled', kick);
+      document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) kick();
+      });
+      kick();
+    })();
+  </script>
+</body>
+</html>
+]], M.POSTER_PATH, M.VIDEO_PATH)
+end
+
+-- Parse a single HTTP "bytes=..." Range header into inclusive 0-based (startPos, endPos).
+-- Returns: startPos, endPos (numbers) on valid range; nil, "unsatisfiable" on invalid range.
+local function parseByteRange(rangeHeader, fileSize)
+    if type(rangeHeader) ~= "string" then
+        return nil, nil
+    end
+    local spec = rangeHeader:match("^%s*bytes%s*=%s*([^,%s]+)")
+    if not spec or fileSize <= 0 then
+        return nil, "unsatisfiable"
+    end
+
+    local startStr, endStr = spec:match("^(%d*)%-(%d*)$")
+    if not startStr then
+        return nil, "unsatisfiable"
+    end
+
+    local startPos, endPos
+    if startStr == "" then
+        -- Suffix range: bytes=-N
+        local suffix = tonumber(endStr)
+        if not suffix or suffix <= 0 then
+            return nil, "unsatisfiable"
+        end
+        startPos = math.max(0, fileSize - suffix)
+        endPos = fileSize - 1
+    else
+        startPos = tonumber(startStr)
+        if not startPos or startPos >= fileSize then
+            return nil, "unsatisfiable"
+        end
+        if endStr == "" then
+            endPos = math.min(fileSize - 1, startPos + MAX_RANGE_CHUNK - 1)
+        else
+            endPos = tonumber(endStr)
+            if not endPos or endPos < startPos then
+                return nil, "unsatisfiable"
+            end
+            endPos = math.min(fileSize - 1, endPos)
+        end
+    end
+
+    return startPos, endPos
+end
+
+local function handleHttpRequest(method, rawPath, headers, _body)
     if method ~= "GET" and method ~= "HEAD" then
         return "Method Not Allowed", 405, {
             ["Content-Type"] = "text/plain; charset=utf-8",
@@ -155,23 +269,23 @@ local function handleHttpRequest(method, rawPath, _headers, _body)
         return "Forbidden", 403, { ["Content-Type"] = "text/plain; charset=utf-8" }
     end
 
-    -- Default directory requests to index.html
+    -- Serve the minimal inline <video> player page at /
     if decoded == "" or decoded == "/" then
-        decoded = "/" .. M.ENTRY_PATH
-    elseif decoded:sub(-1) == "/" then
-        decoded = decoded .. "index.html"
+        local html = renderPlayerHTML()
+        local respHeaders = {
+            ["Content-Type"] = "text/html; charset=utf-8",
+            ["Content-Length"] = tostring(#html),
+            ["Cache-Control"] = "no-cache",
+        }
+        if method == "HEAD" then
+            return "", 200, respHeaders
+        end
+        return html, 200, respHeaders
     end
 
     local relPath = decoded:gsub("^/+", "")
     local root = state.repoRoot
     local candidate = root .. "/" .. relPath
-
-    if hs.fs and hs.fs.attributes then
-        local attrs = hs.fs.attributes(candidate)
-        if attrs and attrs.mode == "directory" then
-            candidate = candidate .. "/index.html"
-        end
-    end
 
     local resolved = candidate
     if hs.fs and hs.fs.pathToAbsolute then
@@ -181,9 +295,9 @@ local function handleHttpRequest(method, rawPath, _headers, _body)
         return "Not Found", 404, { ["Content-Type"] = "text/plain; charset=utf-8" }
     end
 
-    -- Strictly confine served files inside repoRoot
-    local rootPrefix = root .. "/"
-    if resolved ~= root and resolved:sub(1, #rootPrefix) ~= rootPrefix then
+    -- Strictly confine served files inside repoRoot/wallpapers/
+    local allowedPrefix = root .. "/wallpapers/"
+    if resolved:sub(1, #allowedPrefix) ~= allowedPrefix then
         return "Forbidden", 403, { ["Content-Type"] = "text/plain; charset=utf-8" }
     end
 
@@ -191,24 +305,62 @@ local function handleHttpRequest(method, rawPath, _headers, _body)
     if not f then
         return "Not Found", 404, { ["Content-Type"] = "text/plain; charset=utf-8" }
     end
-    local content = f:read("*a")
-    f:close()
 
-    if not content then
-        return "Internal Server Error", 500, { ["Content-Type"] = "text/plain; charset=utf-8" }
+    local fileSize = f:seek("end") or 0
+    local mime = mimeForPath(resolved)
+    local rangeHeader = getHeaderCI(headers, "range")
+
+    if rangeHeader then
+        local startPos, endPos = parseByteRange(rangeHeader, fileSize)
+        if not startPos then
+            f:close()
+            return "Range Not Satisfiable", 416, {
+                ["Content-Type"] = "text/plain; charset=utf-8",
+                ["Content-Range"] = string.format("bytes */%d", fileSize),
+                ["Accept-Ranges"] = "bytes",
+            }
+        end
+
+        local chunkLen = endPos - startPos + 1
+        local respHeaders = {
+            ["Content-Type"] = mime,
+            ["Content-Length"] = tostring(chunkLen),
+            ["Content-Range"] = string.format("bytes %d-%d/%d", startPos, endPos, fileSize),
+            ["Accept-Ranges"] = "bytes",
+            ["Cache-Control"] = "public, max-age=3600",
+        }
+
+        if method == "HEAD" then
+            f:close()
+            return "", 206, respHeaders
+        end
+
+        f:seek("set", startPos)
+        local chunk = f:read(chunkLen)
+        f:close()
+        if not chunk then
+            return "Internal Server Error", 500, { ["Content-Type"] = "text/plain; charset=utf-8" }
+        end
+        return chunk, 206, respHeaders
     end
 
-    local mime = mimeForPath(resolved)
-    local isStaticImage = mime:sub(1, 6) == "image/"
     local respHeaders = {
         ["Content-Type"] = mime,
-        ["Content-Length"] = tostring(#content),
-        ["Access-Control-Allow-Origin"] = "*",
-        ["Cache-Control"] = isStaticImage and "public, max-age=3600" or "no-cache",
+        ["Content-Length"] = tostring(fileSize),
+        ["Accept-Ranges"] = "bytes",
+        ["Cache-Control"] = "public, max-age=3600",
     }
 
     if method == "HEAD" then
+        f:close()
         return "", 200, respHeaders
+    end
+
+    f:seek("set", 0)
+    local content = f:read("*a")
+    f:close()
+    if not content then
+        return "Internal Server Error", 500, { ["Content-Type"] = "text/plain; charset=utf-8" }
     end
     return content, 200, respHeaders
 end
@@ -241,7 +393,7 @@ local function startServer()
 
     state.server = srv
     state.boundPort = port
-    log.f("Serving %s on http://127.0.0.1:%d", state.repoRoot, state.boundPort)
+    log.f("Serving %s on http://127.0.0.1:%d", M.VIDEO_PATH, state.boundPort)
     return true
 end
 
@@ -268,21 +420,6 @@ end
 local function createWebviewForScreen(screen, targetURL)
     local frame = screen:fullFrame()
 
-    -- Inject non-interactive styling so web content never highlights text,
-    -- shows scrollbars, or captures pointer gestures.
-    local ucc = hs.webview.usercontent.new("desktopLive")
-    ucc:injectScript({
-        source = [[
-            (function() {
-                var s = document.createElement('style');
-                s.textContent = 'html, body, canvas { pointer-events: none !important; user-select: none !important; -webkit-user-select: none !important; overflow: hidden !important; cursor: default !important; }';
-                (document.head || document.documentElement).appendChild(s);
-            })();
-        ]],
-        injectionTime = "documentEnd",
-        mainFrame = true,
-    })
-
     local prefs = {
         developerExtrasEnabled = false,
         javaScriptCanOpenWindowsAutomatically = false,
@@ -290,7 +427,7 @@ local function createWebviewForScreen(screen, targetURL)
         privateBrowsing = true,
     }
 
-    local wv = hs.webview.new(frame, prefs, ucc)
+    local wv = hs.webview.new(frame, prefs)
 
     -- Borderless + non-activating window sitting strictly underneath Finder's
     -- desktop icon layer so desktop icons remain clickable and tiling window
@@ -518,6 +655,7 @@ function M:status()
         repoRoot = state.repoRoot or normalizeRoot(nil),
         port = state.boundPort,
         url = buildWallpaperURL(),
+        video = M.VIDEO_PATH,
         screenCount = #state.webviews,
     }
 end
