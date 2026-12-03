@@ -100,14 +100,32 @@ for action, binding in pairs(PaperWM.default_hotkeys) do
 end
 hotkeys.increase_width = { { "alt", "cmd" }, "=" }
 hotkeys.decrease_width = { { "alt", "cmd" }, "-" }
--- Linux-matching workspace shortcuts (Cmd+1..4 switch, Option+Cmd+1..4 move window)
+-- Linux-matching workspace shortcuts:
+--   Cmd+1..4        -> native direct Space switch (relayed to symbolichotkeys 118..121)
+--   Option+Cmd+1..4 -> move focused window to Space 1..4
 for i = 1, 4 do
     local key = tostring(i)
-    hotkeys["switch_space_" .. key] = { { "cmd" }, key }
+    hotkeys["switch_space_" .. key] = nil
     hotkeys["move_window_" .. key] = { { "alt", "cmd" }, key }
 end
 PaperWM:bindHotkeys(hotkeys)
 PaperWM:start()
+
+-- Direct native Space switching via macOS symbolichotkeys IDs 118..121 (Ctrl+Option+1..4)
+-- avoids PaperWM's Mission Control overview flash while keeping Cmd+1..4 isolated from
+-- CtrlTabWatcher's per-PID synthetic Cmd+1..9 tab-switching events.
+SpaceSwitchHotkeys = {}
+for i = 1, 4 do
+    local key = tostring(i)
+    SpaceSwitchHotkeys[i] = hs.hotkey.bind({ "cmd" }, key, function()
+        local down = hs.eventtap.event.newKeyEvent({ "ctrl", "alt" }, key, true)
+        down:setFlags({ ctrl = true, alt = true })
+        down:post()
+        local up = hs.eventtap.event.newKeyEvent({ "ctrl", "alt" }, key, false)
+        up:setFlags({ ctrl = true, alt = true })
+        up:post()
+    end)
+end
 
 -- Linux-style Ctrl+1..9 tab switching in non-terminal GUI apps (e.g. Chrome),
 -- posted directly to the frontmost app PID so it bypasses global Cmd+1..4 Space hotkeys

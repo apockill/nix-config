@@ -9,6 +9,13 @@ WALLPAPER="$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)/wallpapers/7680x2160-wall
 defaults write com.apple.dock mru-spaces -bool false
 # Enable "Displays have separate Spaces"
 defaults write com.apple.spaces spans-displays -bool false
+# Bind native "Switch to Desktop 1..4" (symbolichotkeys 118..121) to Ctrl+Option+1..4
+# (flags 262144 + 524288 = 786432) so Hammerspoon Cmd+1..4 relays directly to native
+# Space slides without opening Mission Control.
+defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 118 '<dict><key>enabled</key><true/><key>value</key><dict><key>parameters</key><array><integer>49</integer><integer>18</integer><integer>786432</integer></array><key>type</key><string>standard</string></dict></dict>'
+defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 119 '<dict><key>enabled</key><true/><key>value</key><dict><key>parameters</key><array><integer>50</integer><integer>19</integer><integer>786432</integer></array><key>type</key><string>standard</string></dict></dict>'
+defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 120 '<dict><key>enabled</key><true/><key>value</key><dict><key>parameters</key><array><integer>51</integer><integer>20</integer><integer>786432</integer></array><key>type</key><string>standard</string></dict></dict>'
+defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 121 '<dict><key>enabled</key><true/><key>value</key><dict><key>parameters</key><array><integer>52</integer><integer>21</integer><integer>786432</integer></array><key>type</key><string>standard</string></dict></dict>'
 
 # Disable macOS native drag-to-edge / Option-drag window snapping (fights PaperWM)
 defaults write com.apple.WindowManager EnableTilingByEdgeDrag -bool false
@@ -37,6 +44,7 @@ if [ -f "$WALLPAPER" ]; then
   osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$WALLPAPER\""
 fi
 
-# Restart Dock / WindowManager so Spaces & tiling settings apply immediately
+# Apply keyboard shortcut changes immediately and restart Dock / WindowManager
+/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u
 killall Dock
 killall WindowManager 2>/dev/null || true
