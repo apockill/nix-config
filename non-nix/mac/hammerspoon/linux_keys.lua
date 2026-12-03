@@ -85,6 +85,7 @@ M.GLOBAL_HOTKEYS = {
     window_switcher  = { { "cmd" }, "s" },
     close_window     = { { "cmd" }, "q" },
     quit_app         = { { "alt", "cmd" }, "q" },
+    lock_screen      = { { "cmd" }, "l" },
     activity_monitor = { { "ctrl", "shift" }, "escape" },
     reload_config    = { { "ctrl", "alt", "cmd" }, "h" },
 }
@@ -650,6 +651,7 @@ function M.start()
         window_switcher  = showWindowSwitcher,
         close_window     = closeFocusedWindow,
         quit_app         = quitFrontmostApp,
+        lock_screen      = function() hs.caffeinate.lockScreen() end,
         activity_monitor = launchActivityMonitor,
         reload_config    = function() hs.reload() end,
     }

@@ -990,6 +990,7 @@ test("Keymap intent: core Linux-ergonomic PaperWM and global hotkeys match user 
         window_switcher  = "cmd+s",
         close_window     = "cmd+q",
         quit_app         = "alt+cmd+q",
+        lock_screen      = "cmd+l",
         activity_monitor = "ctrl+shift+escape",
         reload_config    = "alt+cmd+ctrl+h",
     }
