@@ -1,1 +1,3 @@
 cask "hammerspoon"
+cask "karabiner-elements" unless File.exist?("/Applications/Karabiner-Elements.app")
+cask "unnaturalscrollwheels" unless File.exist?("/Applications/UnnaturalScrollWheels.app")

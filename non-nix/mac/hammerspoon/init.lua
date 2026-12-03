@@ -13,6 +13,44 @@ end)
 
 PaperWM = hs.loadSpoon("PaperWM")
 
+-- Temporarily disable AXEnhancedUserInterface while moving/resizing windows so
+-- Chromium/Electron apps resize smoothly without Accessibility lag.
+local origMoveWindow = PaperWM.windows.moveWindow
+PaperWM.windows.moveWindow = function(window, frame)
+    local axApp = nil
+    local wasEnhanced = false
+    if window then
+        local app = window:application()
+        if app then
+            axApp = hs.axuielement.applicationElement(app)
+            if axApp then
+                local ok, val = pcall(function()
+                    return axApp:attributeValue("AXEnhancedUserInterface")
+                end)
+                if ok and val then
+                    wasEnhanced = true
+                    pcall(function()
+                        axApp:setAttributeValue("AXEnhancedUserInterface", false)
+                    end)
+                end
+            end
+        end
+    end
+
+    local ok, res = pcall(origMoveWindow, window, frame)
+
+    if wasEnhanced and axApp then
+        pcall(function()
+            axApp:setAttributeValue("AXEnhancedUserInterface", true)
+        end)
+    end
+
+    if not ok then
+        error(res)
+    end
+    return res
+end
+
 PaperWM.window_ratios = { 0.33, 0.49, 0.66 }
 PaperWM.swipe_fingers = 3
 PaperWM.swipe_gain = 1.0
@@ -24,11 +62,21 @@ PaperWM.window_gap = 8
 --   Option+Cmd+Shift + drag a window       -> lift out and drop in a new tiled slot
 PaperWM.drag_window = { "alt", "cmd" }
 PaperWM.scroll_window = { "alt", "cmd" }
-PaperWM.scroll_gain = 10.0
+PaperWM.scroll_gain = 40.0
 PaperWM.lift_window = { "alt", "cmd", "shift" }
 
-PaperWM:bindHotkeys(PaperWM.default_hotkeys)
+PaperWM.window_filter:setAppFilter("Hammerspoon", { rejectTitles = "^DesktopLiveWallpaper$" })
+local hotkeys = {}
+for action, binding in pairs(PaperWM.default_hotkeys) do
+    hotkeys[action] = binding
+end
+hotkeys.increase_width = { { "alt", "cmd" }, "=" }
+hotkeys.decrease_width = { { "alt", "cmd" }, "-" }
+PaperWM:bindHotkeys(hotkeys)
 PaperWM:start()
+
+-- AC-only animated WebGL2 desktop wallpaper (zero GPU usage on battery)
+DesktopWallpaper = dofile(hs.configdir .. "/desktop_live.lua"):start()
 
 -- Sloppy focus (focus follows mouse) for PaperWM tiled windows.
 -- Hovering a partially-visible window focuses it so PaperWM slides it into view,
@@ -56,7 +104,10 @@ local function focusWindowUnderCursor()
 
     local topWin = nil
     for _, win in ipairs(hs.window.orderedWindows()) do
-        if win:isVisible() and hs.geometry.point(pos):inside(win:frame()) then
+        if win:isVisible()
+            and win:title() ~= "DesktopLiveWallpaper"
+            and hs.geometry.point(pos):inside(win:frame())
+        then
             topWin = win
             break
         end

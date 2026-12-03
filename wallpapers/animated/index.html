@@ -1,0 +1,1830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Deep Space Cinema — Animated Space Wallpaper</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #06040a;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    canvas#scene {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #fallback-msg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      align-items: center;
+      justify-content: center;
+      color: #e6dfd5;
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #06040a;
+      text-align: center;
+      padding: 2rem;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="fallback-msg">WebGL2 is required to render this animated wallpaper.</div>
+  <script>
+    (() => {
+      'use strict';
+
+      const LOOP_SECONDS = 60.0;
+      const IMG_ASPECT = 7680 / 2160; // 32:9 = 3.5555556
+      const BG_URLS = [
+        '../7680x2160-wallpaper.png',
+        '/wallpapers/7680x2160-wallpaper.png'
+      ];
+      const STARS_URLS = [
+        './stars.json',
+        '/wallpapers/animated/stars.json'
+      ];
+
+      // Public performance & readiness contract
+      const perf = {
+        ready: false,
+        fps: 0,
+        avgFrameMs: 0,
+        width: 0,
+        height: 0,
+        loopSeconds: LOOP_SECONDS
+      };
+      window.__wallpaperPerf = perf;
+
+      // Deterministic query controls: ?t=<seconds> and ?paused=1
+      const params = new URLSearchParams(window.location.search);
+      const rawT = params.get('t');
+      const hasFixedT = rawT !== null && rawT !== '' && Number.isFinite(parseFloat(rawT));
+      const fixedT = hasFixedT ? parseFloat(rawT) : 0;
+      const pausedParam = params.get('paused');
+      const isPaused = hasFixedT || pausedParam === '1' || pausedParam === 'true';
+
+      function normalizeLoopTime(tSec) {
+        let m = tSec % LOOP_SECONDS;
+        if (m < 0) m += LOOP_SECONDS;
+        return m === 0 ? 0 : m;
+      }
+
+      // Deterministic PRNG (Mulberry32) so every frame & restart is reproducible
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a = (a + 0x6D2B79F5) >>> 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // Accurate fallback star catalog (used only if ./stars.json is unavailable)
+      const FALLBACK_STARS = [
+        { u: 0.9199, v: 0.1053, r: 1.00, g: 0.68, b: 0.87, brightness: 1.000, radius: 0.990 },
+        { u: 0.0910, v: 0.1606, r: 0.66, g: 0.68, b: 1.00, brightness: 0.992, radius: 1.000 },
+        { u: 0.3415, v: 0.7778, r: 1.00, g: 0.73, b: 0.68, brightness: 0.738, radius: 0.847 },
+        { u: 0.8738, v: 0.1720, r: 1.00, g: 0.72, b: 0.87, brightness: 0.666, radius: 0.537 },
+        { u: 0.3828, v: 0.5507, r: 1.00, g: 0.74, b: 0.77, brightness: 0.640, radius: 0.678 },
+        { u: 0.0996, v: 0.2008, r: 0.73, g: 0.75, b: 1.00, brightness: 0.570, radius: 0.431 },
+        { u: 0.5090, v: 0.7764, r: 1.00, g: 0.74, b: 0.83, brightness: 0.525, radius: 0.405 },
+        { u: 0.8575, v: 0.2677, r: 1.00, g: 0.77, b: 0.90, brightness: 0.518, radius: 0.374 },
+        { u: 0.3310, v: 0.8346, r: 1.00, g: 0.74, b: 0.71, brightness: 0.513, radius: 0.473 },
+        { u: 0.5064, v: 0.7531, r: 1.00, g: 0.78, b: 0.87, brightness: 0.498, radius: 0.376 },
+        { u: 0.1385, v: 0.1571, r: 0.73, g: 0.74, b: 1.00, brightness: 0.496, radius: 0.349 },
+        { u: 0.2528, v: 0.8065, r: 1.00, g: 0.80, b: 0.93, brightness: 0.495, radius: 0.366 },
+        { u: 0.3906, v: 0.7269, r: 1.00, g: 0.72, b: 0.80, brightness: 0.490, radius: 0.385 },
+        { u: 0.0350, v: 0.3699, r: 0.77, g: 0.76, b: 1.00, brightness: 0.488, radius: 0.345 },
+        { u: 0.7983, v: 0.4892, r: 1.00, g: 0.82, b: 0.96, brightness: 0.485, radius: 0.340 },
+        { u: 0.3974, v: 0.5286, r: 1.00, g: 0.77, b: 0.80, brightness: 0.480, radius: 0.478 },
+        { u: 0.2053, v: 0.7834, r: 0.94, g: 0.81, b: 1.00, brightness: 0.473, radius: 0.347 },
+        { u: 0.1783, v: 0.2503, r: 0.87, g: 0.82, b: 1.00, brightness: 0.467, radius: 0.328 },
+        { u: 0.6376, v: 0.7190, r: 1.00, g: 0.85, b: 0.95, brightness: 0.437, radius: 0.311 },
+        { u: 0.5733, v: 0.9359, r: 1.00, g: 0.83, b: 0.93, brightness: 0.414, radius: 0.279 }
+      ];
+
+      const canvas = document.getElementById('scene');
+      const gl = canvas.getContext('webgl2', {
+        alpha: false,
+        antialias: false,
+        depth: false,
+        stencil: false,
+        preserveDrawingBuffer: true,
+        powerPreference: 'high-performance'
+      });
+
+      if (!gl) {
+        document.getElementById('fallback-msg').style.display = 'flex';
+        return;
+      }
+
+      // Shader & texture helpers
+      function compileShader(type, source) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          const log = gl.getShaderInfoLog(shader);
+          gl.deleteShader(shader);
+          throw new Error('Shader compile failed: ' + log);
+        }
+        return shader;
+      }
+
+      function createProgram(vsSource, fsSource) {
+        const vs = compileShader(gl.VERTEX_SHADER, vsSource);
+        const fs = compileShader(gl.FRAGMENT_SHADER, fsSource);
+        const prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          const log = gl.getProgramInfoLog(prog);
+          gl.deleteProgram(prog);
+          throw new Error('Program link failed: ' + log);
+        }
+        return prog;
+      }
+
+      function createRenderTexture(w, h) {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        return tex;
+      }
+
+      // =========================================================================
+      // SHARED FULLSCREEN TRIANGLE VERTEX SHADER (Passes 0, 1, 2)
+      // =========================================================================
+      const FULLSCREEN_VS = `#version 300 es
+        precision highp float;
+        out vec2 vFboUv;
+        void main() {
+          vec2 pos = vec2(
+            (gl_VertexID == 1) ? 3.0 : -1.0,
+            (gl_VertexID == 2) ? 3.0 : -1.0
+          );
+          vFboUv = pos * 0.5 + 0.5;
+          gl_Position = vec4(pos, 0.0, 1.0);
+        }
+      `;
+
+      // =========================================================================
+      // PASS 0 (STARTUP ONCE): SEPARABLE 9-TAP GAUSSIAN BLUR -> 512x144 uSoftField
+      // Preserves exact image UV convention (v=0 top, v=1 bottom)
+      // =========================================================================
+      const BLUR_FS = `#version 300 es
+        precision highp float;
+        in vec2 vFboUv;
+        uniform sampler2D uSrc;
+        uniform vec2 uTexelStep;
+        uniform float uLod;
+        out vec4 fragColor;
+
+        void main() {
+          const float w0 = 0.2041636887;
+          const float w1 = 0.1801738229;
+          const float w2 = 0.1238315368;
+          const float w3 = 0.0662822453;
+          const float w4 = 0.0276305506;
+
+          vec3 sum = textureLod(uSrc, vFboUv, uLod).rgb * w0;
+          sum += (textureLod(uSrc, vFboUv + uTexelStep * 1.0, uLod).rgb +
+                  textureLod(uSrc, vFboUv - uTexelStep * 1.0, uLod).rgb) * w1;
+          sum += (textureLod(uSrc, vFboUv + uTexelStep * 2.0, uLod).rgb +
+                  textureLod(uSrc, vFboUv - uTexelStep * 2.0, uLod).rgb) * w2;
+          sum += (textureLod(uSrc, vFboUv + uTexelStep * 3.0, uLod).rgb +
+                  textureLod(uSrc, vFboUv - uTexelStep * 3.0, uLod).rgb) * w3;
+          sum += (textureLod(uSrc, vFboUv + uTexelStep * 4.0, uLod).rgb +
+                  textureLod(uSrc, vFboUv - uTexelStep * 4.0, uLod).rgb) * w4;
+
+          fragColor = vec4(sum, 1.0);
+        }
+      `;
+
+      // =========================================================================
+      // PASS 1 (HALF-RES MRT): LUSH FLOWING DOMAIN-WARPED NEBULA + ORGANIC FLOW FIELD
+      // Exact 60.0s seamless loop via variance-preserving C-infinity dual-phase streaming
+      // + circular temporal eddy evolution.
+      // =========================================================================
+      const NEBULA_FS = `#version 300 es
+        precision highp float;
+
+        in vec2 vFboUv;
+
+        uniform sampler2D uSoftField;
+        uniform vec2 uCoverScale;
+        uniform vec2 uCoverOffset;
+        uniform float uPhase; // [0, 1) exact 60.0s seamless loop
+
+        layout(location = 0) out vec4 outNebula;
+        layout(location = 1) out vec4 outFlow;
+
+        const float PI = 3.14159265359;
+        const float TAU = 6.28318530718;
+        const float IMG_ASPECT = 3.55555555556;
+        const mat2 OCT_ROT = mat2(0.80, -0.60, 0.60, 0.80);
+
+        // GPU-portable hash-without-sine unit gradient
+        vec2 hashGrad(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          float ang = fract((p3.x + p3.y) * p3.z) * TAU;
+          return vec2(cos(ang), sin(ang));
+        }
+
+        // Smooth C2 quintic 2D gradient noise in ~[-1, 1]
+        float gnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+
+          float a = dot(hashGrad(i + vec2(0.0, 0.0)), f - vec2(0.0, 0.0));
+          float b = dot(hashGrad(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
+          float c = dot(hashGrad(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
+          float d = dot(hashGrad(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));
+
+          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) * 1.42;
+        }
+
+        float fbm2(vec2 p) {
+          float v = 0.0;
+          v += 0.56 * gnoise(p);
+          p = OCT_ROT * p * 2.03 + vec2(13.1, 7.7);
+          v += 0.28 * gnoise(p);
+          return v;
+        }
+
+        float fbm4(vec2 p) {
+          float v = 0.0;
+          v += 0.52 * gnoise(p); p = OCT_ROT * p * 2.02 + vec2(11.3, 5.9);
+          v += 0.26 * gnoise(p); p = OCT_ROT * p * 2.04 + vec2(19.7, 3.1);
+          v += 0.13 * gnoise(p); p = OCT_ROT * p * 2.01 + vec2(7.3, 17.9);
+          v += 0.07 * gnoise(p);
+          return v;
+        }
+
+        float ridged3(vec2 p) {
+          float sum = 0.0;
+          float a = 0.58;
+          float w = 1.0;
+          for (int i = 0; i < 3; i++) {
+            float n = 1.0 - abs(gnoise(p));
+            n = n * n * w;
+            w = clamp(n * 1.65, 0.25, 1.0);
+            sum += n * a;
+            p = OCT_ROT * p * 2.07 + vec2(5.7, 14.3);
+            a *= 0.48;
+          }
+          return sum;
+        }
+
+        // Deep domain-warped billowing nebula layer (returns vec4(cloud, filament, eddy.x, eddy.y))
+        vec4 evalNebulaLayer(vec2 coord, float f, vec2 seed, vec2 breath) {
+          float drift = f - 0.5;
+          // Serene, half-speed sweeping drift along galactic stream
+          vec2 q0 = coord - vec2(1.95 * drift, 0.16 * drift) + seed;
+
+          // Stage 1 warp: calm curling cosmic eddies
+          vec2 w1 = vec2(
+            fbm2(q0 * 0.62 + breath + vec2(1.7, 5.2)),
+            fbm2(q0 * 0.62 - breath * 0.85 + vec2(8.3, 2.8))
+          );
+
+          // Stage 2 warp: refined volumetric gas & soft ionized filaments
+          vec2 q1 = q0 * 1.10 + w1 * 0.82 - vec2(0.42 * drift, -0.10 * drift);
+          float cloud = fbm4(q1);
+          float filament = ridged3(q1 * 1.24 + w1 * 0.48 + vec2(3.1, 7.4));
+
+          return vec4(cloud, filament, w1.x, w1.y);
+        }
+
+        // Upper gossamer plasma wisp layer for subtle, calm 3D parallax shear
+        float evalGossamerLayer(vec2 coord, float f, vec2 seed, vec2 breath) {
+          float drift = f - 0.5;
+          vec2 q0 = coord * 1.44 - vec2(2.65 * drift, -0.22 * drift) + seed;
+          vec2 w = vec2(
+            gnoise(q0 * 0.72 + breath),
+            gnoise(q0 * 0.72 - breath + vec2(9.4, 4.1))
+          );
+          vec2 q1 = q0 + w * 0.68;
+          float r1 = 1.0 - abs(gnoise(q1));
+          float r2 = 1.0 - abs(gnoise(OCT_ROT * q1 * 2.05 + vec2(4.2, 11.8)));
+          return r1 * r1 * 0.64 + r2 * r2 * 0.36;
+        }
+
+        void main() {
+          // Top-down screen UV -> image UV (v=0 top, v=1 bottom)
+          vec2 screenUv = vec2(vFboUv.x, 1.0 - vFboUv.y);
+          vec2 imgUv = screenUv * uCoverScale + uCoverOffset;
+
+          // Isotropic coordinates centered on canvas (width = 3.5556, height = 1.0)
+          vec2 p = vec2((imgUv.x - 0.5) * IMG_ASPECT, imgUv.y - 0.5);
+
+          // Galactic diagonal basis (~34.6 deg): lower-left -> upper-right
+          const vec2 dirAlong = vec2(0.823, -0.568);
+          const vec2 dirPerp  = vec2(0.568,  0.823);
+          vec2 gPos = vec2(dot(p, dirAlong), dot(p, dirPerp));
+
+          // Anisotropic gas stretch along the sweeping galactic plane
+          vec2 nebCoord = vec2(gPos.x * 1.36, gPos.y * 2.28);
+
+          // Exact 60.0s periodic slow circular eddy evolution (calmer half-speed curl)
+          float theta = TAU * uPhase;
+          vec2 breath1 = vec2(cos(theta), sin(theta)) * 0.18;
+          vec2 breath2 = vec2(cos(theta + 1.15), sin(theta + 1.15)) * 0.14;
+
+          // Primary deep volumetric flow: N = 1 cycle per 60s (serene slow 60s glide)
+          float f0 = fract(uPhase);
+          float f1 = fract(uPhase + 0.5);
+          float w0 = clamp(0.5 - 0.5 * cos(TAU * f0), 0.0, 1.0);
+          float w1 = max(1.0 - w0, 0.0);
+          float vp1 = inversesqrt(max(w0 * w0 + w1 * w1, 1e-4));
+
+          vec4 lay0 = evalNebulaLayer(nebCoord, f0, vec2(0.0, 0.0), breath1);
+          vec4 lay1 = evalNebulaLayer(nebCoord, f1, vec2(17.3, -9.8), breath1);
+
+          float cloud = (w0 * lay0.x + w1 * lay1.x) * vp1;
+          float filament = 0.44 + (w0 * (lay0.y - 0.44) + w1 * (lay1.y - 0.44)) * vp1;
+          vec2 eddyG = (w0 * lay0.zw + w1 * lay1.zw) * vp1;
+
+          // Secondary foreground gossamer wisp shear: N = 1 cycle per 60s (faster drift span for gentle 3D parallax)
+          float g0 = fract(uPhase + 0.25);
+          float g1 = fract(uPhase + 0.75);
+          float gw0 = clamp(0.5 - 0.5 * cos(TAU * g0), 0.0, 1.0);
+          float gw1 = max(1.0 - gw0, 0.0);
+          float vp2 = inversesqrt(max(gw0 * gw0 + gw1 * gw1, 1e-4));
+
+          float gos0 = evalGossamerLayer(nebCoord, g0, vec2(31.7, 14.2), breath2);
+          float gos1 = evalGossamerLayer(nebCoord, g1, vec2(-12.4, 27.9), breath2);
+          float gossamer = 0.42 + (gw0 * (gos0 - 0.42) + gw1 * (gos1 - 0.42)) * vp2;
+
+          // Sample precomputed smooth regional color field
+          vec3 softCol = texture(uSoftField, imgUv).rgb;
+          float softLuma = dot(softCol, vec3(0.2126, 0.7152, 0.0722));
+          float maxChan = max(softCol.r, max(softCol.g, softCol.b));
+          vec3 localHue = softCol / max(maxChan, 0.065);
+          localHue = clamp(mix(vec3(0.55), localHue, 1.32), 0.0, 1.0);
+
+          // Regional weights matched to the 32:9 composition
+          float blueBias = clamp((softCol.b - softCol.r) * 3.8 + 0.28, 0.0, 1.0);
+          float leftCobalt = (1.0 - smoothstep(0.16, 0.48, imgUv.x)) * (0.42 + 0.58 * blueBias);
+
+          float coreY = (gPos.y + 0.025) * 2.85;
+          float coreBand = exp(-(coreY * coreY))
+                         * smoothstep(0.14, 0.35, imgUv.x)
+                         * (1.0 - smoothstep(0.57, 0.85, imgUv.x));
+          float warmCore = clamp(coreBand * 0.82 + smoothstep(0.19, 0.62, softLuma) * (1.0 - blueBias), 0.0, 1.0);
+          float rightRose = smoothstep(0.52, 0.78, imgUv.x) * (1.0 - warmCore * 0.70);
+
+          float wSum = max(leftCobalt + warmCore + rightRose, 0.001);
+          float rL = leftCobalt / wSum;
+          float rC = warmCore / wSum;
+          float rR = rightRose / wSum;
+
+          // Refined regional nebula gas colors
+          vec3 gasLeft  = mix(vec3(0.14, 0.34, 0.96), localHue * vec3(0.54, 0.78, 1.15), 0.46);
+          vec3 gasCore  = mix(vec3(0.98, 0.40, 0.20), localHue * vec3(1.12, 0.75, 0.44), 0.46);
+          vec3 gasRight = mix(vec3(0.52, 0.15, 0.34), localHue * vec3(0.92, 0.42, 0.66), 0.48);
+          vec3 gasColor = gasLeft * rL + gasCore * rC + gasRight * rR;
+
+          // Refined ionized plasma filament colors
+          vec3 filLeft  = vec3(0.30, 0.78, 1.00);
+          vec3 filCore  = mix(vec3(1.00, 0.54, 0.24), vec3(1.00, 0.86, 0.48), smoothstep(0.22, 0.62, softLuma));
+          vec3 filRight = mix(vec3(0.74, 0.30, 0.52), vec3(0.54, 0.26, 0.72), smoothstep(0.24, 0.86, imgUv.y));
+          vec3 filColor = filLeft * rL + filCore * rC + filRight * rR;
+
+          // Slow solar-wind coronal surge wave along the fiery diagonal galactic core (1 cycle/60s)
+          float windWave = 0.5 + 0.5 * sin(gPos.x * 5.2 - TAU * uPhase + filament * 2.8);
+          float coreSurge = coreBand * (0.35 + 0.65 * windWave) * smoothstep(0.20, 0.66, softLuma);
+
+          // Shape atmospheric clouds + delicate plasma threads
+          float billow = smoothstep(-0.16, 0.76, cloud);
+          float thread = pow(max(filament * 1.12 - 0.14, 1e-5), 2.15);
+          float fineWisp = pow(max(gossamer * 1.14 - 0.16, 1e-5), 2.35);
+
+          // Soft backlit rose-gold rim mist along the dark crimson dust pillars
+          float pillarY = (gPos.y - 0.12) / 0.24;
+          float pillarRim = exp(-(pillarY * pillarY))
+                          * smoothstep(0.26, 0.44, imgUv.x)
+                          * (1.0 - smoothstep(0.68, 0.88, imgUv.x));
+          vec3 pillarMist = mix(vec3(0.72, 0.18, 0.32), vec3(1.00, 0.60, 0.35), smoothstep(0.10, 0.42, softLuma))
+                          * pillarRim * (billow * 0.45 + fineWisp * 0.55) * 0.20;
+
+          // Subtle opposite-phase cosmic dust sculpting preserves rich 3D depth
+          float dustVeil = smoothstep(0.08, 0.74, -cloud) * (1.0 - fineWisp * 0.55);
+
+          // Restrained presence envelope: hugs real nebula clouds, keeps dark obsidian space velvety
+          float regionGain = rL * 0.92 + rC * 0.96 + rR * 0.68;
+          float gasPresence = mix(0.08, 1.0, smoothstep(0.045, 0.28, softLuma)) * regionGain;
+
+          vec3 nebulaGlow = (
+            gasColor * billow * 0.44 +
+            filColor * thread * 0.54 +
+            mix(filColor, vec3(1.0), 0.14) * fineWisp * 0.34
+          ) * gasPresence + pillarMist + vec3(1.00, 0.76, 0.40) * coreSurge * (0.12 + 0.16 * thread);
+
+          // Gentle eddy + stream flow vector for calm full-res gaseous micro-flow (1 cycle/60s)
+          float waveA = sin(TAU * uPhase + gPos.x * 2.3 - gPos.y * 1.7) * 0.18;
+          float waveB = cos(TAU * uPhase - gPos.x * 1.8 + gPos.y * 1.3) * 0.14;
+          vec2 flowG = eddyG * 0.58 + vec2(waveA, waveB);
+          vec2 flowImg = clamp(dirAlong * flowG.x + dirPerp * flowG.y, -1.0, 1.0);
+
+          // Slow fiery plasma shimmer & majestic corona breath (1 and 2 cycles/60s)
+          float breath = 0.62 * sin(TAU * uPhase + 0.35) + 0.38 * sin(TAU * uPhase * 2.0 - 1.05);
+          float coreShimmer = clamp((filament - 0.44) * 1.15 + (gossamer - 0.44) * 0.72 + breath * 0.22, -1.0, 1.0);
+
+          // Encode HDR nebula glow * 0.5 cleanly into RGBA8 (headroom up to 2.0)
+          outNebula = vec4(clamp(nebulaGlow * 0.5, 0.0, 1.0), clamp(dustVeil, 0.0, 1.0));
+          outFlow   = vec4(flowImg * 0.5 + 0.5, coreShimmer * 0.5 + 0.5, clamp(gasPresence, 0.0, 1.0));
+        }
+      `;
+
+      // =========================================================================
+      // PASS 2 (FULL-RES): SHARP 7680x2160 ANCHOR + STAR-PROTECTED MICRO-FLOW
+      //                    + LIVING NEBULA COMPOSITE + CORONA + IGN DITHERING
+      // =========================================================================
+      const COMPOSITE_FS = `#version 300 es
+        precision highp float;
+
+        in vec2 vFboUv;
+        out vec4 fragColor;
+
+        uniform sampler2D uBg;
+        uniform sampler2D uSoftField;
+        uniform sampler2D uNebulaFbo;
+        uniform sampler2D uFlowFbo;
+        uniform vec2 uCoverScale;
+        uniform vec2 uCoverOffset;
+        uniform float uPhase;
+
+        const float TAU = 6.28318530718;
+        const float IMG_ASPECT = 3.55555555556;
+
+        float luma(vec3 c) {
+          return dot(c, vec3(0.2126, 0.7152, 0.0722));
+        }
+
+        // Fast 2-tap hardware mip star & sharp-detail protection mask
+        float computeStarProtect(vec2 uv, vec3 sharp) {
+          vec3 m18 = textureLod(uBg, uv, 1.8).rgb;
+          vec3 m32 = textureLod(uBg, uv, 3.2).rgb;
+          float hiSpike = length(max(sharp - m18, 0.0));
+          float midSpike = length(max(m18 - m32, 0.0));
+          return clamp(smoothstep(0.015, 0.068, hiSpike) + smoothstep(0.030, 0.110, midSpike), 0.0, 1.0);
+        }
+
+        // Smooth C1 soft-knee highlight compression above 0.86 (identity below 0.86)
+        vec3 softKneeHighlight(vec3 c) {
+          const float k = 0.86;
+          const float span = 1.0 - k;
+          vec3 over = max(c - k, 0.0);
+          vec3 e2 = exp(-2.0 * over / span);
+          vec3 th = (1.0 - e2) / (1.0 + e2);
+          return min(c, k) + span * th;
+        }
+
+        void main() {
+          vec2 screenUv = vec2(vFboUv.x, 1.0 - vFboUv.y);
+          vec2 imgUv = screenUv * uCoverScale + uCoverOffset;
+
+          // 1. Native full-resolution 7680x2160 crisp anchor (-0.20 bias preserves pinpoint stars)
+          vec3 sharpCol = texture(uBg, imgUv, -0.20).rgb;
+          float sharpLum = luma(sharpCol);
+          vec3 softCol = texture(uSoftField, imgUv).rgb;
+          float softLum = luma(softCol);
+
+          // 2. Read half-res living domain-warped nebula & organic flow field (silky bilinear upsample)
+          vec4 nebData = texture(uNebulaFbo, vFboUv);
+          vec4 flowData = texture(uFlowFbo, vFboUv);
+
+          vec3 nebGlow = nebData.rgb * 2.0;
+          float dustVeil = nebData.a;
+          vec2 flowVec = flowData.rg * 2.0 - 1.0;
+          float coreShimmer = flowData.b * 2.0 - 1.0;
+          float gasMask = flowData.a;
+
+          // 3. Star- & edge-protected gentle micro-flow displacement strictly in soft gaseous areas
+          float starHere = computeStarProtect(imgUv, sharpCol);
+          vec2 dispUv = flowVec * vec2(0.0011, 0.0038) * gasMask;
+          vec2 uvFlow = clamp(imgUv + dispUv, vec2(0.0005), vec2(0.9995));
+          vec3 flowCol = texture(uBg, uvFlow, -0.10).rgb;
+          float starThere = computeStarProtect(uvFlow, flowCol);
+
+          // Reject displacement across sharp dark dust-pillar edges & crisp stars (zero ghosting)
+          float edgeSafe = 1.0 - smoothstep(0.032, 0.125, abs(sharpLum - luma(flowCol)));
+          float gasRegion = smoothstep(0.038, 0.21, softLum) * (1.0 - smoothstep(0.70, 0.92, softLum));
+          float safeFlow = (1.0 - max(starHere, starThere)) * edgeSafe * gasRegion;
+
+          vec3 col = mix(sharpCol, flowCol, safeFlow * 0.65);
+
+          // 4. Subtle 3D cosmic dust trough sculpting (preserves velvety deep space contrast)
+          float veilAmt = dustVeil * 0.085 * (1.0 - starHere)
+                        * smoothstep(0.055, 0.30, softLum)
+                        * (1.0 - smoothstep(0.64, 0.88, sharpLum));
+          col *= (1.0 - veilAmt);
+
+          // 5. Composite refined, atmospheric region-matched nebula clouds & plasma filaments
+          float baseLum = luma(col);
+          float coreRoom = 1.0 - smoothstep(0.56, 0.94, baseLum);
+          float starClear = 0.44 + 0.56 * (1.0 - starHere);
+          vec3 screenNeb = (1.0 - col * 0.78) * nebGlow * starClear * (0.24 + 0.76 * coreRoom);
+          col += screenNeb * 0.34;
+
+          // 6. Subtle golden galactic core corona breath + upper-left electric cyan shock shimmer
+          float coreMask = smoothstep(0.28, 0.70, softLum) * (1.0 - smoothstep(0.91, 0.995, sharpLum));
+          col += vec3(1.00, 0.78, 0.42) * coreShimmer * coreMask * 0.048 * (1.0 - starHere);
+
+          vec2 pIso = vec2(imgUv.x * IMG_ASPECT, imgUv.y);
+          vec2 cyanPos = vec2(0.342 * IMG_ASPECT, 0.055);
+          float cyanProx = exp(-dot(pIso - cyanPos, pIso - cyanPos) * 14.0);
+          float cyanPulse = 0.5 + 0.5 * sin(TAU * uPhase + 2.1);
+          float coolIon = smoothstep(0.16, 0.58, softCol.b) * smoothstep(0.04, 0.32, softCol.b - softCol.r * 0.7);
+          col += vec3(0.34, 0.74, 1.00) * cyanProx * coolIon * (0.025 + 0.045 * cyanPulse) * (1.0 - col * 0.65);
+
+          // 7. Highlight soft-knee compression + Interleaved Gradient Noise dither (zero banding)
+          col = softKneeHighlight(max(col, 0.0));
+          float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+          col = clamp(col + ign / 255.0, 0.0, 1.0);
+
+          fragColor = vec4(col, 1.0);
+        }
+      `;
+
+      // =========================================================================
+      // PASS 3: EXPANDED STARFIELD (~700 REAL STARS + MICRO-STARS)
+      //         LIVELY CHROMATIC SHIMMER + HERO ANAMORPHIC LENS FLARES & STARBURSTS
+      // =========================================================================
+      const STAR_VS = `#version 300 es
+        precision highp float;
+
+        layout(location = 0) in vec2 aCorner;        // [-1, 1]
+        layout(location = 1) in vec4 aPosBrightRad;  // u, v, brightness, radius
+        layout(location = 2) in vec4 aColorAnamo;    // r, g, b, anamorphicTier (0..1)
+        layout(location = 3) in vec4 aAnimMeta;      // seed, rankNorm, isSynthetic(0|1), unused
+
+        uniform sampler2D uSoftField;
+        uniform vec2 uCoverScale;
+        uniform vec2 uCoverOffset;
+        uniform float uPhase;
+
+        out vec2 vLocal;
+        out vec2 vIsoOffset;
+        out vec3 vColor;
+        out float vBrightness;
+        out float vRadius;
+        out float vAnamo;
+        out float vSparkle;
+        out float vPeakGlint;
+        out float vBreath;
+
+        const float TAU = 6.28318530718;
+        const float IMG_ASPECT = 3.55555555556;
+
+        void main() {
+          vec2 uv = aPosBrightRad.xy;
+          float bright = aPosBrightRad.z;
+          float rad = aPosBrightRad.w;
+          float anamo = aColorAnamo.w;
+          float seed = aAnimMeta.x;
+          float rankNorm = aAnimMeta.y;
+          float isSynth = aAnimMeta.z;
+
+          // Synthetic pinpoint micro-stars gracefully yield to the blazing core (only enrich darker space)
+          float darkMask = 1.0;
+          if (isSynth > 0.5) {
+            vec3 softCol = textureLod(uSoftField, uv, 0.0).rgb;
+            float softLum = dot(softCol, vec3(0.2126, 0.7152, 0.0722));
+            darkMask = 1.0 - smoothstep(0.09, 0.32, softLum);
+            if (darkMask <= 0.02) {
+              gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+              vLocal = vec2(0.0);
+              vIsoOffset = vec2(0.0);
+              vColor = vec3(0.0);
+              vBrightness = 0.0;
+              vRadius = 0.0;
+              vAnamo = 0.0;
+              vSparkle = 0.0;
+              vPeakGlint = 0.0;
+              vBreath = 0.0;
+              return;
+            }
+          }
+
+          // 3 exact integer harmonics per star -> lively crystal shimmer + bit-exact 60.0s loop
+          float f1 = (anamo > 0.01)
+            ? (3.0 + floor(fract(seed * 13.37) * 3.0))    // 3..5 cycles/60s for poised hero beacons
+            : (4.0 + floor(fract(seed * 13.37) * 6.0));   // 4..9 cycles/60s for field stars
+          float f2 = 9.0 + floor(fract(seed * 37.91) * 9.0);   // 9..17 cycles/60s
+          float f3 = 16.0 + floor(fract(seed * 71.53) * 14.0); // 16..29 cycles/60s
+
+          float p1 = fract(seed * 5.17) * TAU;
+          float p2 = fract(seed * 19.83) * TAU;
+          float p3 = fract(seed * 43.29) * TAU;
+
+          float t1 = sin(TAU * uPhase * f1 + p1);
+          float t2 = sin(TAU * uPhase * f2 + p2);
+          float t3 = sin(TAU * uPhase * f3 + p3);
+
+          // Rich per-channel RGB chromatic dispersion shimmer
+          float cR = sin(TAU * uPhase * f3 + p3 + 0.00);
+          float cG = sin(TAU * uPhase * f3 + p3 + 0.80);
+          float cB = sin(TAU * uPhase * f3 + p3 + 1.65);
+          float chromaAmt = (anamo > 0.01) ? 0.16 : (0.28 + 0.14 * (1.0 - rankNorm));
+          vec3 chromaShift = 1.0 + vec3(cR, cG * 0.72, cB) * chromaAmt;
+
+          float rawTw = 0.46 * t1 + 0.34 * t2 + 0.20 * t3;
+          float sparkle = smoothstep(-0.72, 0.92, rawTw);
+          float peakGlint = pow(max(rawTw, 1e-5), 2.15);
+          float breath = 0.76 + 0.24 * sin(TAU * uPhase * max(2.0, floor(f1 * 0.6)) + p2);
+
+          // Quad half-extents in isotropic image space (height = 1.0)
+          float twinkleScale = 0.84 + 0.34 * sparkle;
+          float baseR = mix(0.0046, 0.021, rad) * (0.68 + 0.46 * bright) * twinkleScale;
+          if (isSynth > 0.5) {
+            baseR = mix(0.0032, 0.0064, rad) * twinkleScale;
+          }
+          float halfW = baseR + anamo * (0.165 + 0.225 * bright) * (0.90 + 0.12 * breath);
+          float halfH = baseR + anamo * (0.044 + 0.050 * bright);
+
+          vec2 isoOff = vec2(aCorner.x * halfW, aCorner.y * halfH);
+          vec2 imgPos = uv + vec2(isoOff.x / IMG_ASPECT, isoOff.y);
+          vec2 scrUV = (imgPos - uCoverOffset) / uCoverScale;
+          vec2 ndc = vec2(scrUV.x * 2.0 - 1.0, 1.0 - scrUV.y * 2.0);
+
+          gl_Position = vec4(ndc, 0.0, 1.0);
+          vLocal = aCorner;
+          vIsoOffset = isoOff;
+          vColor = clamp(aColorAnamo.rgb * chromaShift, 0.0, 1.38);
+          vBrightness = bright * darkMask;
+          vRadius = rad;
+          vAnamo = anamo;
+          vSparkle = sparkle;
+          vPeakGlint = peakGlint;
+          vBreath = breath;
+        }
+      `;
+
+      const STAR_FS = `#version 300 es
+        precision highp float;
+
+        in vec2 vLocal;
+        in vec2 vIsoOffset;
+        in vec3 vColor;
+        in float vBrightness;
+        in float vRadius;
+        in float vAnamo;
+        in float vSparkle;
+        in float vPeakGlint;
+        in float vBreath;
+
+        out vec4 fragColor;
+
+        float hash12(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.x + p3.y) * p3.z);
+        }
+
+        void main() {
+          vec2 d = vIsoOffset;
+          float r = length(d);
+
+          float edgeX = 1.0 - smoothstep(0.62, 1.0, abs(vLocal.x));
+          float edgeY = 1.0 - smoothstep(0.62, 1.0, abs(vLocal.y));
+          float edgeFade = edgeX * edgeY;
+          if (edgeFade <= 0.0001) discard;
+
+          vec3 tint = mix(vec3(1.0), vColor, 0.90);
+          vec3 coreWhite = mix(tint, vec3(1.0), 0.70);
+
+          // Perceptual curve keeps ~700+ real stars & micro-stars crisp while making shimmer unmistakably alive
+          float percBright = pow(max(vBrightness, 0.01), 1.15);
+          float shimmerEnv = 0.22 + 0.66 * vSparkle + 0.60 * vPeakGlint;
+
+          // 1. Razor-sharp pinpoint diamond core + chromatic micro-halo (all stars)
+          float coreScale = mix(0.0012, 0.0050, vRadius);
+          float pinpoint = exp(-r / (coreScale * 0.64));
+          float halo = exp(-r / (coreScale * 2.60)) * 0.28;
+          vec3 col = (coreWhite * pinpoint * 0.62 + tint * halo) * percBright * shimmerEnv;
+
+          // Lively delicate pinpoint micro-cross glint on bright/medium field stars when shimmer peaks
+          if (vBrightness > 0.30 && vAnamo < 0.05) {
+            float glintStr = smoothstep(0.30, 0.62, vBrightness) * (0.28 + 0.72 * vSparkle + 0.55 * vPeakGlint);
+            float mLen = mix(0.0038, 0.0155, vBrightness) * (0.85 + 0.30 * vSparkle);
+            float gH = exp(-abs(d.y) / 0.00088) * exp(-abs(d.x) / mLen);
+            float gV = exp(-abs(d.x) / 0.00088) * exp(-abs(d.y) / (mLen * 0.88));
+            col += coreWhite * (gH + gV) * 0.24 * percBright * glintStr;
+          }
+
+          // 2. Signature Cinema Anamorphic Horizontal Lens Flare + Starburst Glint (Hero Beacons)
+          if (vAnamo > 0.01) {
+            float a = vAnamo;
+            float heroTw = 0.74 + 0.26 * vSparkle + 0.16 * vPeakGlint;
+            float reach = (0.070 + 0.148 * a * vBrightness) * (0.91 + 0.12 * vBreath);
+
+            float yTight = exp(-abs(d.y) / (0.00155 + 0.00080 * a));
+            float ySoft  = exp(-abs(d.y) / (0.00600 + 0.00340 * a));
+            float xDecay = exp(-abs(d.x) / reach) / (1.0 + pow(max(abs(d.x) / (reach * 0.44), 1e-5), 1.32));
+
+            // Spectral-matched cinema anamorphic wing hues
+            float wingFactor = smoothstep(0.01, reach * 1.1, abs(d.x));
+            vec3 wingHue;
+            if (vColor.b > vColor.r + 0.05) {
+              wingHue = vec3(0.42, 0.78, 1.00); // Cobalt-blue beacon -> sapphire-cyan streak
+            } else if (vColor.g >= vColor.b) {
+              wingHue = vec3(1.00, 0.75, 0.42); // Warm golden beacon -> champagne-amber streak
+            } else {
+              wingHue = vec3(1.00, 0.58, 0.85); // Rose-pink beacon -> luminous rose-pearl streak
+            }
+            vec3 streakCol = mix(coreWhite, wingHue, 0.34 + 0.66 * wingFactor);
+
+            float streakIntensity = (yTight * 0.76 + ySoft * 0.24) * xDecay;
+            col += streakCol * streakIntensity * (0.64 * a) * vBrightness * heroTw;
+
+            // Subtle 4-point diagonal diffraction starburst (+-34 deg) + vertical glint accent
+            float c1 = 0.82903757;
+            float s1 = 0.55919290;
+            vec2 r1 = vec2(d.x * c1 + d.y * s1, -d.x * s1 + d.y * c1);
+            vec2 r2 = vec2(d.x * c1 - d.y * s1,  d.x * s1 + d.y * c1);
+            float spikeLen = (0.020 + 0.036 * a * vBrightness) * (0.90 + 0.16 * vSparkle);
+            float spikeW = 0.00125 + 0.00055 * a;
+            float sp1 = exp(-abs(r1.y) / spikeW) * exp(-abs(r1.x) / spikeLen);
+            float sp2 = exp(-abs(r2.y) / spikeW) * exp(-abs(r2.x) / spikeLen);
+            float spV = exp(-abs(d.x) / (spikeW * 1.05)) * exp(-abs(d.y) / (spikeLen * 0.74));
+
+            vec3 spikeCol = mix(coreWhite, wingHue, smoothstep(0.004, spikeLen * 1.4, r) * 0.65);
+            col += spikeCol * (sp1 + sp2 + spV * 0.45) * (0.38 * a) * vBrightness * heroTw;
+
+            // Soft cinema lens bloom halo
+            float softBloom = exp(-r / (0.024 + 0.024 * a)) * 0.16 * a * vBrightness * vBreath;
+            col += mix(tint, wingHue, 0.5) * softBloom;
+          }
+
+          col *= edgeFade;
+
+          // Faint dither on low-alpha flare skirts prevents 8-bit stepping
+          float dith = (hash12(gl_FragCoord.xy + vec2(3.1, 7.7)) - 0.5) * (0.45 / 255.0);
+          col = max(vec3(0.0), col + dith * smoothstep(0.0, 0.03, max(col.r, max(col.g, col.b))));
+
+          fragColor = vec4(col, 1.0);
+        }
+      `;
+
+      // =========================================================================
+      // PASS 4: LAYERED PARALLAX STARDUST & GLOWING GOLDEN/BLUE EMBERS
+      // =========================================================================
+      const DUST_VS = `#version 300 es
+        precision highp float;
+
+        layout(location = 0) in vec2 aCorner;
+        layout(location = 1) in vec4 aBaseAndSpan;  // baseU, baseV, spanU, spanV
+        layout(location = 2) in vec4 aMotion;       // timeOffset, cycles(int), swayAmp, swayFreq(int)
+        layout(location = 3) in vec4 aStyle;        // sizeIso, layer(0=far,1=mid,2=near), alpha, hueMix
+        layout(location = 4) in vec4 aColorFlick;   // r, g, b, flickFreq(int)
+
+        uniform sampler2D uSoftField;
+        uniform vec2 uCoverScale;
+        uniform vec2 uCoverOffset;
+        uniform float uPhase;
+
+        out vec2 vLocal;
+        out vec3 vColor;
+        out float vAlpha;
+        out float vLayer;
+
+        const float PI = 3.14159265359;
+        const float TAU = 6.28318530718;
+        const float IMG_ASPECT = 3.55555555556;
+
+        void main() {
+          float timeOffset = aMotion.x;
+          float cycles = aMotion.y;
+          float swayAmp = aMotion.z;
+          float swayFreq = aMotion.w;
+
+          // Exact 60.0s periodic smooth fade-in/out drift (zero wrap pops)
+          float life = fract(uPhase * cycles + timeOffset);
+          float lifeFade = sin(PI * life);
+          lifeFade *= lifeFade;
+
+          vec2 driftPos = aBaseAndSpan.xy + (life - 0.5) * aBaseAndSpan.zw;
+
+          float spLen = length(aBaseAndSpan.zw);
+          vec2 dir = (spLen > 1e-5) ? (aBaseAndSpan.zw / spLen) : vec2(1.0, 0.0);
+          vec2 perp = vec2(-dir.y, dir.x);
+          float sway = sin(TAU * uPhase * swayFreq + timeOffset * TAU * 3.0) * swayAmp;
+          vec2 imgPos = driftPos + vec2(perp.x * sway / IMG_ASPECT, perp.y * sway);
+
+          // Sample precomputed smooth regional color field so embers harmonize with the nebula
+          vec3 envCol = textureLod(uSoftField, clamp(imgPos, 0.01, 0.99), 0.0).rgb;
+          float envLum = dot(envCol, vec3(0.2126, 0.7152, 0.0722));
+          vec3 envNorm = (envLum > 0.03) ? normalize(envCol + vec3(0.02)) : aColorFlick.rgb;
+
+          float flick = 0.68 + 0.32 * sin(TAU * uPhase * aColorFlick.w + timeOffset * 19.3);
+
+          float sz = aStyle.x;
+          vec2 isoOff = aCorner * sz;
+          vec2 cornerImg = imgPos + vec2(isoOff.x / IMG_ASPECT, isoOff.y);
+          vec2 scrUV = (cornerImg - uCoverOffset) / uCoverScale;
+          vec2 ndc = vec2(scrUV.x * 2.0 - 1.0, 1.0 - scrUV.y * 2.0);
+
+          gl_Position = vec4(ndc, 0.0, 1.0);
+          vLocal = aCorner;
+          vColor = mix(aColorFlick.rgb, envNorm * 1.15 + vec3(0.15), aStyle.w);
+          vAlpha = aStyle.z * lifeFade * flick;
+          vLayer = aStyle.y;
+        }
+      `;
+
+      const DUST_FS = `#version 300 es
+        precision highp float;
+
+        in vec2 vLocal;
+        in vec3 vColor;
+        in float vAlpha;
+        in float vLayer;
+
+        out vec4 fragColor;
+
+        void main() {
+          float r = length(vLocal);
+          if (r >= 1.0) discard;
+
+          float shape;
+          vec3 col = vColor;
+          if (vLayer < 0.5) {
+            shape = exp(-r * r * 7.2) * (1.0 - smoothstep(0.55, 1.0, r));
+            col = mix(col, vec3(1.0), shape * 0.45);
+          } else if (vLayer < 1.5) {
+            float core = exp(-r * r * 11.0);
+            float aura = exp(-r * r * 3.0) * 0.42;
+            shape = (core + aura) * (1.0 - smoothstep(0.60, 1.0, r));
+            col = mix(col, vec3(1.0, 0.98, 0.94), core * 0.65);
+          } else {
+            float disc = 1.0 - smoothstep(0.35, 1.0, r);
+            float rim  = smoothstep(0.25, 0.72, r) * (1.0 - smoothstep(0.72, 1.0, r)) * 0.25;
+            shape = disc * 0.75 + rim;
+          }
+
+          fragColor = vec4(col * (shape * vAlpha), 1.0);
+        }
+      `;
+
+      // =========================================================================
+      // PASS 5: TASTEFUL METEOR SHOWER (6 METEORS OVER 60.0s: 1 TWIN PAIR + 4 SOLOS)
+      // =========================================================================
+      const METEOR_VS = `#version 300 es
+        precision highp float;
+
+        layout(location = 0) in vec2 aCorner;
+        layout(location = 1) in vec4 aStartEnd;   // startU, startV, endU, endV
+        layout(location = 2) in vec4 aTiming;     // tStart, transitDur, lingerDur, brightness
+        layout(location = 3) in vec4 aStyle;      // warmMix(0=blue-white,1=gold-amber), widthScale, seed, unused
+
+        uniform vec2 uCoverScale;
+        uniform vec2 uCoverOffset;
+        uniform float uLoopTime; // [0, 60)
+
+        out vec2 vPathCoord;
+        out float vPathLen;
+        out float vDt;
+        out float vTransit;
+        out float vLinger;
+        out float vBrightness;
+        out float vWarmMix;
+        out float vWidthScale;
+        out float vSeed;
+        out float vPerpNorm;
+
+        const float LOOP_SECONDS = 60.0;
+        const float IMG_ASPECT = 3.55555555556;
+
+        void main() {
+          float tStart = aTiming.x;
+          float transit = aTiming.y;
+          float linger = aTiming.z;
+
+          float dt = mod(uLoopTime - tStart + LOOP_SECONDS, LOOP_SECONDS);
+          if (dt > transit + linger + 0.05) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            vPathCoord = vec2(0.0);
+            vPathLen = 1.0;
+            vDt = 0.0;
+            vTransit = 1.0;
+            vLinger = 1.0;
+            vBrightness = 0.0;
+            vWarmMix = 0.0;
+            vWidthScale = 1.0;
+            vSeed = 0.0;
+            vPerpNorm = 0.0;
+            return;
+          }
+
+          vec2 p0 = vec2(aStartEnd.x * IMG_ASPECT, aStartEnd.y);
+          vec2 p1 = vec2(aStartEnd.z * IMG_ASPECT, aStartEnd.w);
+          vec2 delta = p1 - p0;
+          float len = max(length(delta), 0.001);
+          vec2 dir = delta / len;
+          vec2 perp = vec2(-dir.y, dir.x);
+
+          float padAlong = 0.035;
+          float halfWidth = 0.038 * aStyle.y;
+
+          float sPad = mix(-padAlong / len, 1.0 + padAlong / len, aCorner.x);
+          float perpDist = aCorner.y * halfWidth;
+
+          vec2 isoPos = p0 + dir * (sPad * len) + perp * perpDist;
+          vec2 imgPos = vec2(isoPos.x / IMG_ASPECT, isoPos.y);
+          vec2 scrUV = (imgPos - uCoverOffset) / uCoverScale;
+          vec2 ndc = vec2(scrUV.x * 2.0 - 1.0, 1.0 - scrUV.y * 2.0);
+
+          gl_Position = vec4(ndc, 0.0, 1.0);
+          vPathCoord = vec2(sPad, perpDist);
+          vPathLen = len;
+          vDt = dt;
+          vTransit = transit;
+          vLinger = linger;
+          vBrightness = aTiming.w;
+          vWarmMix = aStyle.x;
+          vWidthScale = aStyle.y;
+          vSeed = aStyle.z;
+          vPerpNorm = aCorner.y;
+        }
+      `;
+
+      const METEOR_FS = `#version 300 es
+        precision highp float;
+
+        in vec2 vPathCoord;
+        in float vPathLen;
+        in float vDt;
+        in float vTransit;
+        in float vLinger;
+        in float vBrightness;
+        in float vWarmMix;
+        in float vWidthScale;
+        in float vSeed;
+        in float vPerpNorm;
+
+        out vec4 fragColor;
+
+        void main() {
+          float s = vPathCoord.x;
+          float w = abs(vPathCoord.y);
+
+          float edgePerp = 1.0 - smoothstep(0.65, 1.0, abs(vPerpNorm));
+          if (edgePerp <= 0.0001) discard;
+
+          float rawP = clamp(vDt / vTransit, 0.0, 1.0);
+          float headP = rawP * (1.14 - 0.14 * rawP);
+
+          float entryExit = smoothstep(0.0, 0.15, s) * (1.0 - smoothstep(0.78, 1.0, s));
+          float flareD = (s - 0.66) / 0.13;
+          float flarePeak = 1.0 + 0.42 * exp(-(flareD * flareD));
+
+          vec3 hotCol  = mix(vec3(0.92, 0.97, 1.00), vec3(1.00, 0.96, 0.88), vWarmMix);
+          vec3 midCol  = mix(vec3(0.38, 0.76, 1.00), vec3(1.00, 0.72, 0.34), vWarmMix);
+          vec3 coolCol = mix(vec3(0.26, 0.34, 0.88), vec3(0.88, 0.28, 0.18), vWarmMix);
+
+          vec3 col = vec3(0.0);
+
+          if (s >= 0.0 && s <= headP) {
+            float tPassNorm = clamp(s / (1.14 - 0.14 * s), 0.0, 1.0);
+            float age = max(0.0, vDt - tPassNorm * vTransit);
+            float ageNorm = clamp(age / vLinger, 0.0, 1.0);
+
+            if (age < vLinger) {
+              float safeAge = max(ageNorm, 1e-5);
+              float coreSigma = (0.00105 + 0.0024 * pow(safeAge, 0.85)) * vWidthScale;
+              float glowSigma = (0.0032  + 0.0076 * pow(safeAge, 0.75)) * vWidthScale;
+
+              float coreBand = exp(-(w * w) / (2.0 * coreSigma * coreSigma));
+              float glowBand = exp(-(w * w) / (2.0 * glowSigma * glowSigma));
+
+              float ionBead = 0.78 + 0.22 * sin(s * 42.0 + vSeed * 17.0) * sin(s * 19.0 - vDt * 3.5 + vSeed * 7.0);
+
+              float fastFade = exp(-age * (3.6 / max(vLinger, 0.35)));
+              float slowFade = exp(-age * (1.70 / max(vLinger, 0.35))) * (1.0 - smoothstep(0.18, 1.0, ageNorm));
+              float tipJoin = 1.0 - smoothstep(headP - 0.014, headP + 0.004, s);
+
+              vec3 trailCoreCol = mix(hotCol, midCol, smoothstep(0.0, 0.28, ageNorm));
+              vec3 trailGlowCol = mix(midCol, coolCol, smoothstep(0.12, 0.78, ageNorm));
+
+              col += trailCoreCol * (coreBand * fastFade * 1.15) * entryExit * flarePeak * ionBead * tipJoin;
+              col += trailGlowCol * (glowBand * slowFade * 0.36) * entryExit * flarePeak * (0.75 + 0.25 * ionBead) * tipJoin;
+            }
+          }
+
+          if (vDt <= vTransit) {
+            float headVis = smoothstep(0.0, 0.12, rawP) * (1.0 - smoothstep(0.82, 1.0, rawP));
+            float hFlareD = (rawP - 0.66) / 0.12;
+            float headFlare = 1.0 + 0.50 * exp(-(hFlareD * hFlareD));
+
+            float ds = (s - headP) * vPathLen;
+            float distHead = length(vec2(ds, vPathCoord.y));
+
+            float headCore = exp(-distHead / (0.0020 * vWidthScale));
+            float headHalo = exp(-distHead / (0.0080 * vWidthScale)) * 0.44;
+            float microGlint = exp(-abs(ds) / (0.0018 * vWidthScale)) * exp(-w / (0.0095 * vWidthScale)) * 0.26;
+
+            col += (vec3(1.0) * headCore * 1.45 + mix(hotCol, midCol, 0.45) * (headHalo + microGlint))
+                 * headVis * headFlare;
+          }
+
+          col *= vBrightness * edgePerp;
+          fragColor = vec4(col, 1.0);
+        }
+      `;
+
+      // Build programs
+      const blurProg   = createProgram(FULLSCREEN_VS, BLUR_FS);
+      const nebulaProg = createProgram(FULLSCREEN_VS, NEBULA_FS);
+      const compProg   = createProgram(FULLSCREEN_VS, COMPOSITE_FS);
+      const starProg   = createProgram(STAR_VS, STAR_FS);
+      const dustProg   = createProgram(DUST_VS, DUST_FS);
+      const meteorProg = createProgram(METEOR_VS, METEOR_FS);
+
+      // Uniform caches
+      const blurLoc = {
+        uSrc: gl.getUniformLocation(blurProg, 'uSrc'),
+        uTexelStep: gl.getUniformLocation(blurProg, 'uTexelStep'),
+        uLod: gl.getUniformLocation(blurProg, 'uLod')
+      };
+      const nebulaLoc = {
+        uSoftField: gl.getUniformLocation(nebulaProg, 'uSoftField'),
+        uCoverScale: gl.getUniformLocation(nebulaProg, 'uCoverScale'),
+        uCoverOffset: gl.getUniformLocation(nebulaProg, 'uCoverOffset'),
+        uPhase: gl.getUniformLocation(nebulaProg, 'uPhase')
+      };
+      const compLoc = {
+        uBg: gl.getUniformLocation(compProg, 'uBg'),
+        uSoftField: gl.getUniformLocation(compProg, 'uSoftField'),
+        uNebulaFbo: gl.getUniformLocation(compProg, 'uNebulaFbo'),
+        uFlowFbo: gl.getUniformLocation(compProg, 'uFlowFbo'),
+        uCoverScale: gl.getUniformLocation(compProg, 'uCoverScale'),
+        uCoverOffset: gl.getUniformLocation(compProg, 'uCoverOffset'),
+        uPhase: gl.getUniformLocation(compProg, 'uPhase')
+      };
+      const starLoc = {
+        uSoftField: gl.getUniformLocation(starProg, 'uSoftField'),
+        uCoverScale: gl.getUniformLocation(starProg, 'uCoverScale'),
+        uCoverOffset: gl.getUniformLocation(starProg, 'uCoverOffset'),
+        uPhase: gl.getUniformLocation(starProg, 'uPhase')
+      };
+      const dustLoc = {
+        uSoftField: gl.getUniformLocation(dustProg, 'uSoftField'),
+        uCoverScale: gl.getUniformLocation(dustProg, 'uCoverScale'),
+        uCoverOffset: gl.getUniformLocation(dustProg, 'uCoverOffset'),
+        uPhase: gl.getUniformLocation(dustProg, 'uPhase')
+      };
+      const meteorLoc = {
+        uCoverScale: gl.getUniformLocation(meteorProg, 'uCoverScale'),
+        uCoverOffset: gl.getUniformLocation(meteorProg, 'uCoverOffset'),
+        uLoopTime: gl.getUniformLocation(meteorProg, 'uLoopTime')
+      };
+
+      // Shared fullscreen empty VAO & quad buffers
+      const emptyVAO = gl.createVertexArray();
+
+      const unitQuadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, unitQuadBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        -1, -1,  1, -1, -1,  1,
+        -1,  1,  1, -1,  1,  1
+      ]), gl.STATIC_DRAW);
+
+      const meteorQuadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, meteorQuadBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        0, -1,  1, -1,  0,  1,
+        0,  1,  1, -1,  1,  1
+      ]), gl.STATIC_DRAW);
+
+      // =========================================================================
+      // STAR CATALOG BUILDER (ALL REAL STARS FROM ./stars.json + MICRO-STARS)
+      // =========================================================================
+      const starVAO = gl.createVertexArray();
+      const starInstBuf = gl.createBuffer();
+      let starCount = 0;
+
+      function isInsideCoreBlaze(u, v) {
+        const px = u * IMG_ASPECT;
+        const py = v;
+        const dx = px - 0.548 * IMG_ASPECT;
+        const dy = py - 0.295;
+        const along = dx * 0.823 - dy * 0.568;
+        const across = dx * 0.568 + dy * 0.823;
+        return Math.abs(across) < 0.145 && along > -0.45 && along < 0.62;
+      }
+
+      function uploadStars(rawStars) {
+        const rand = mulberry32(20260309);
+        const realList = (Array.isArray(rawStars) && rawStars.length > 0 ? rawStars : FALLBACK_STARS)
+          .slice(0, 1200)
+          .map((s) => ({
+            u: Math.min(1, Math.max(0, Number(s.u) || 0)),
+            v: Math.min(1, Math.max(0, Number(s.v) || 0)),
+            r: Math.min(1, Math.max(0, Number(s.r) ?? 1)),
+            g: Math.min(1, Math.max(0, Number(s.g) ?? 1)),
+            b: Math.min(1, Math.max(0, Number(s.b) ?? 1)),
+            brightness: Math.min(1, Math.max(0.05, Number(s.brightness) || 0.4)),
+            radius: Math.min(1, Math.max(0.05, Number(s.radius) || 0.2)),
+            isSynth: 0
+          }));
+
+        // Select up to 10 well-separated Hero Anamorphic Beacons outside the white core blaze
+        const ranked = realList.map((s, idx) => {
+          const inCore = isInsideCoreBlaze(s.u, s.v);
+          const score = s.brightness * (0.58 + 0.42 * s.radius) * (inCore ? 0.35 : 1.0);
+          return { idx, s, score, inCore };
+        }).sort((a, b) => b.score - a.score);
+
+        const heroStrength = new Float32Array(realList.length);
+        const chosenHeroes = [];
+        for (const item of ranked) {
+          if (chosenHeroes.length >= 10) break;
+          if (item.inCore) continue;
+          const x = item.s.u * IMG_ASPECT;
+          const y = item.s.v;
+          let tooClose = false;
+          for (const h of chosenHeroes) {
+            if (Math.hypot(x - h.x, y - h.y) < 0.195) {
+              tooClose = true;
+              break;
+            }
+          }
+          if (tooClose) continue;
+          const rankIdx = chosenHeroes.length;
+          const strength = rankIdx < 2 ? 1.00 : (rankIdx === 2 ? 0.82 : (rankIdx < 6 ? 0.54 : 0.38));
+          heroStrength[item.idx] = strength;
+          chosenHeroes.push({ x, y, strength });
+        }
+
+        // Add 220 tasteful faint pinpoint deep-space micro-stars (masked to darker sky in vertex shader)
+        const SYNTH_COUNT = 220;
+        const totalCount = realList.length + SYNTH_COUNT;
+        const strideFloats = 12;
+        const data = new Float32Array(totalCount * strideFloats);
+
+        for (let i = 0; i < realList.length; i++) {
+          const s = realList[i];
+          const off = i * strideFloats;
+          const rankNorm = realList.length > 1 ? i / (realList.length - 1) : 0.0;
+
+          data[off + 0] = s.u;
+          data[off + 1] = s.v;
+          data[off + 2] = s.brightness;
+          data[off + 3] = s.radius;
+
+          data[off + 4] = s.r;
+          data[off + 5] = s.g;
+          data[off + 6] = s.b;
+          data[off + 7] = heroStrength[i];
+
+          data[off + 8] = rand();
+          data[off + 9] = rankNorm;
+          data[off + 10] = 0.0;
+          data[off + 11] = 0.0;
+        }
+
+        for (let j = 0; j < SYNTH_COUNT; j++) {
+          const u = 0.008 + rand() * 0.984;
+          const v = 0.008 + rand() * 0.984;
+          // Region-harmonized delicate star tints (ice-blue left, soft rose-pearl right, pale champagne center)
+          let r, g, b;
+          if (u < 0.36) {
+            r = 0.72 + rand() * 0.24;
+            g = 0.82 + rand() * 0.16;
+            b = 1.00;
+          } else if (u < 0.68) {
+            r = 1.00;
+            g = 0.84 + rand() * 0.14;
+            b = 0.74 + rand() * 0.22;
+          } else {
+            r = 0.98;
+            g = 0.78 + rand() * 0.18;
+            b = 0.88 + rand() * 0.12;
+          }
+
+          const bright = 0.20 + Math.pow(rand(), 1.65) * 0.26;
+          const rad = 0.11 + rand() * 0.16;
+          const off = (realList.length + j) * strideFloats;
+
+          data[off + 0] = u;
+          data[off + 1] = v;
+          data[off + 2] = bright;
+          data[off + 3] = rad;
+
+          data[off + 4] = r;
+          data[off + 5] = g;
+          data[off + 6] = b;
+          data[off + 7] = 0.0;
+
+          data[off + 8] = rand();
+          data[off + 9] = 1.0;
+          data[off + 10] = 1.0; // isSynth
+          data[off + 11] = 0.0;
+        }
+
+        starCount = totalCount;
+        gl.bindVertexArray(starVAO);
+        gl.bindBuffer(gl.ARRAY_BUFFER, unitQuadBuf);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribDivisor(0, 0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, starInstBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        const byteStride = strideFloats * 4;
+        for (let a = 0; a < 3; a++) {
+          gl.enableVertexAttribArray(1 + a);
+          gl.vertexAttribPointer(1 + a, 4, gl.FLOAT, false, byteStride, a * 16);
+          gl.vertexAttribDivisor(1 + a, 1);
+        }
+        gl.bindVertexArray(null);
+      }
+
+      // =========================================================================
+      // LAYERED PARALLAX STARDUST & GLOWING GOLDEN/BLUE EMBERS (280 MOTES)
+      // =========================================================================
+      const dustVAO = gl.createVertexArray();
+      const dustInstBuf = gl.createBuffer();
+      const DUST_COUNT = 280;
+
+      function initDustParticles() {
+        const rand = mulberry32(9021077);
+        const strideFloats = 16;
+        const data = new Float32Array(DUST_COUNT * strideFloats);
+
+        for (let i = 0; i < DUST_COUNT; i++) {
+          const layer = i < 125 ? 0 : (i < 245 ? 1 : 2);
+          let u, v;
+
+          if (layer === 1 && rand() < 0.58) {
+            if (rand() < 0.65) {
+              const tDiag = rand();
+              u = 0.24 + tDiag * 0.50 + (rand() - 0.5) * 0.16;
+              v = 0.94 - tDiag * 0.90 + (rand() - 0.5) * 0.26;
+            } else {
+              u = rand() * 0.38;
+              v = rand();
+            }
+          } else {
+            u = rand();
+            v = rand();
+          }
+          u = Math.min(0.99, Math.max(0.01, u));
+          v = Math.min(0.99, Math.max(0.01, v));
+
+          const speedScale = layer === 0 ? 0.056 : (layer === 1 ? 0.112 : 0.195);
+          const angleJitter = (rand() - 0.5) * 0.44;
+          const baseAngle = -0.60 + angleJitter; // upward-right diagonal aligned with galactic flow
+          const spanU = (Math.cos(baseAngle) * speedScale) / IMG_ASPECT;
+          const spanV = Math.sin(baseAngle) * speedScale;
+
+          const timeOffset = rand();
+          const cycles = layer === 0 ? 1 : (layer === 1 ? (1 + (rand() < 0.45 ? 1 : 0)) : (2 + (rand() < 0.35 ? 1 : 0)));
+          const swayAmp = layer === 0 ? (0.005 + rand() * 0.009) : (layer === 1 ? (0.010 + rand() * 0.018) : (0.016 + rand() * 0.026));
+          const swayFreq = 1 + Math.floor(rand() * 3);
+
+          let r, g, b;
+          if (u < 0.34) {
+            const coolMix = rand();
+            r = 0.42 + 0.34 * coolMix;
+            g = 0.72 + 0.22 * coolMix;
+            b = 1.00;
+          } else if (u < 0.72) {
+            const warmMix = rand();
+            r = 1.00;
+            g = 0.58 + 0.34 * warmMix;
+            b = 0.26 + 0.36 * warmMix;
+          } else {
+            const rightMix = rand();
+            r = 0.96 + 0.04 * rightMix;
+            g = 0.70 + 0.22 * rightMix;
+            b = 0.84 + 0.14 * rightMix;
+          }
+
+          let sizeIso, alpha, hueMix;
+          if (layer === 0) {
+            sizeIso = 0.0020 + rand() * 0.0024;
+            alpha = 0.17 + rand() * 0.27;
+            hueMix = 0.38;
+          } else if (layer === 1) {
+            sizeIso = 0.0036 + rand() * 0.0046;
+            alpha = 0.25 + rand() * 0.34;
+            hueMix = 0.48;
+          } else {
+            sizeIso = 0.011 + rand() * 0.016;
+            alpha = 0.036 + rand() * 0.056;
+            hueMix = 0.58;
+          }
+          const flickFreq = 2 + Math.floor(rand() * 5);
+
+          const off = i * strideFloats;
+          data[off + 0] = u;
+          data[off + 1] = v;
+          data[off + 2] = spanU;
+          data[off + 3] = spanV;
+
+          data[off + 4] = timeOffset;
+          data[off + 5] = cycles;
+          data[off + 6] = swayAmp;
+          data[off + 7] = swayFreq;
+
+          data[off + 8] = sizeIso;
+          data[off + 9] = layer;
+          data[off + 10] = alpha;
+          data[off + 11] = hueMix;
+
+          data[off + 12] = r;
+          data[off + 13] = g;
+          data[off + 14] = b;
+          data[off + 15] = flickFreq;
+        }
+
+        gl.bindVertexArray(dustVAO);
+        gl.bindBuffer(gl.ARRAY_BUFFER, unitQuadBuf);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribDivisor(0, 0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, dustInstBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        const byteStride = strideFloats * 4;
+        for (let a = 0; a < 4; a++) {
+          gl.enableVertexAttribArray(1 + a);
+          gl.vertexAttribPointer(1 + a, 4, gl.FLOAT, false, byteStride, a * 16);
+          gl.vertexAttribDivisor(1 + a, 1);
+        }
+        gl.bindVertexArray(null);
+      }
+
+      // =========================================================================
+      // METEOR SHOWER CHOREOGRAPHY: EXACTLY 6 METEORS (1 TWIN PAIR + 4 SOLOS)
+      // Cleanly spaced across [4.5s, 54.0s] with the twin pair active at ?t=15!
+      // =========================================================================
+      const METEORS = [
+        // [startU, startV, endU, endV, tStart, transitDur, lingerDur, brightness, warmMix, widthScale, seed]
+        // 1. Solo: Swift cobalt blue-white dart across upper-left indigo nebula
+        [0.25, 0.07, 0.12, 0.36,  4.50, 0.72, 0.96, 0.88, 0.06, 0.88, 1.1],
+        // 2 & 3. Subtle Twin Pair (mid-flight at t = 15.0s across dark burgundy right sky!)
+        [0.90, 0.07, 0.67, 0.56, 14.34, 1.14, 1.34, 1.18, 0.82, 1.16, 3.7],
+        [0.85, 0.04, 0.70, 0.37, 14.56, 0.88, 1.04, 0.82, 0.12, 0.84, 4.9],
+        // 4. Solo: Galactic crown warm golden-champagne bolide across upper center
+        [0.52, 0.03, 0.31, 0.44, 26.80, 1.18, 1.36, 1.12, 0.90, 1.10, 7.2],
+        // 5. Solo: Sleek sapphire-cyan arc across the left cobalt nebula
+        [0.34, 0.18, 0.13, 0.62, 39.40, 1.00, 1.18, 0.96, 0.08, 0.96, 9.1],
+        // 6. Solo: Graceful warm gold-rose closing streak across lower-right burgundy (done by 53.9s)
+        [0.78, 0.36, 0.60, 0.75, 51.60, 1.02, 1.20, 0.94, 0.86, 0.98, 12.7]
+      ];
+
+      const meteorVAO = gl.createVertexArray();
+      const meteorInstBuf = gl.createBuffer();
+
+      function initMeteors() {
+        const strideFloats = 12;
+        const data = new Float32Array(METEORS.length * strideFloats);
+        for (let i = 0; i < METEORS.length; i++) {
+          const m = METEORS[i];
+          const off = i * strideFloats;
+          data[off + 0] = m[0];
+          data[off + 1] = m[1];
+          data[off + 2] = m[2];
+          data[off + 3] = m[3];
+
+          data[off + 4] = m[4];
+          data[off + 5] = m[5];
+          data[off + 6] = m[6];
+          data[off + 7] = m[7];
+
+          data[off + 8] = m[8];
+          data[off + 9] = m[9];
+          data[off + 10] = m[10];
+          data[off + 11] = 0.0;
+        }
+
+        gl.bindVertexArray(meteorVAO);
+        gl.bindBuffer(gl.ARRAY_BUFFER, meteorQuadBuf);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribDivisor(0, 0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, meteorInstBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        const byteStride = strideFloats * 4;
+        for (let a = 0; a < 3; a++) {
+          gl.enableVertexAttribArray(1 + a);
+          gl.vertexAttribPointer(1 + a, 4, gl.FLOAT, false, byteStride, a * 16);
+          gl.vertexAttribDivisor(1 + a, 1);
+        }
+        gl.bindVertexArray(null);
+      }
+
+      uploadStars(FALLBACK_STARS);
+      initDustParticles();
+      initMeteors();
+
+      // =========================================================================
+      // TEXTURES & HALF-RES MRT FRAMEBUFFER
+      // =========================================================================
+      const bgTex = gl.createTexture();
+      let bgReady = false;
+      let bgAspect = IMG_ASPECT;
+
+      const SOFT_W = 512;
+      const SOFT_H = 144;
+      let softFieldTex = null;
+
+      let nebFbo = null;
+      let nebColorTex = null;
+      let nebFlowTex = null;
+      let nebW = 0;
+      let nebH = 0;
+
+      function buildSoftField(sourceTex) {
+        const texA = createRenderTexture(SOFT_W, SOFT_H);
+        const texB = createRenderTexture(SOFT_W, SOFT_H);
+        const fboA = gl.createFramebuffer();
+        const fboB = gl.createFramebuffer();
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboA);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texA, 0);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboB);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texB, 0);
+
+        gl.disable(gl.BLEND);
+        gl.viewport(0, 0, SOFT_W, SOFT_H);
+        gl.useProgram(blurProg);
+        gl.bindVertexArray(emptyVAO);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.uniform1i(blurLoc.uSrc, 0);
+
+        // Pass 1: downsample + wide horizontal/vertical Gaussian from mip 3.5
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboA);
+        gl.bindTexture(gl.TEXTURE_2D, sourceTex);
+        gl.uniform2f(blurLoc.uTexelStep, 2.2 / SOFT_W, 0.0);
+        gl.uniform1f(blurLoc.uLod, 3.5);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboB);
+        gl.bindTexture(gl.TEXTURE_2D, texA);
+        gl.uniform2f(blurLoc.uTexelStep, 0.0, 2.2 / SOFT_H);
+        gl.uniform1f(blurLoc.uLod, 0.0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        // Pass 2: secondary smooth pass to fully dissolve pinpoint star spikes
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboA);
+        gl.bindTexture(gl.TEXTURE_2D, texB);
+        gl.uniform2f(blurLoc.uTexelStep, 3.4 / SOFT_W, 0.0);
+        gl.uniform1f(blurLoc.uLod, 0.0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboB);
+        gl.bindTexture(gl.TEXTURE_2D, texA);
+        gl.uniform2f(blurLoc.uTexelStep, 0.0, 3.4 / SOFT_H);
+        gl.uniform1f(blurLoc.uLod, 0.0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.deleteFramebuffer(fboA);
+        gl.deleteFramebuffer(fboB);
+        gl.deleteTexture(texA);
+
+        if (softFieldTex) gl.deleteTexture(softFieldTex);
+        softFieldTex = texB;
+      }
+
+      function ensureNebulaFbo(fullW, fullH) {
+        const targetW = Math.max(256, Math.round(fullW * 0.5));
+        const targetH = Math.max(128, Math.round(fullH * 0.5));
+        if (nebFbo && nebW === targetW && nebH === targetH) return;
+
+        if (nebColorTex) gl.deleteTexture(nebColorTex);
+        if (nebFlowTex) gl.deleteTexture(nebFlowTex);
+        if (nebFbo) gl.deleteFramebuffer(nebFbo);
+
+        nebW = targetW;
+        nebH = targetH;
+        nebColorTex = createRenderTexture(nebW, nebH);
+        nebFlowTex = createRenderTexture(nebW, nebH);
+        nebFbo = gl.createFramebuffer();
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, nebFbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, nebColorTex, 0);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, nebFlowTex, 0);
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+
+        const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+        if (status !== gl.FRAMEBUFFER_COMPLETE) {
+          throw new Error('Nebula MRT framebuffer incomplete: 0x' + status.toString(16));
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
+
+      // Viewport & aspect-ratio cover fit
+      let coverScaleX = 1.0;
+      let coverScaleY = 1.0;
+      let coverOffsetX = 0.0;
+      let coverOffsetY = 0.0;
+
+      function updateViewport() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const maxViewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+        const maxW = maxViewport ? maxViewport[0] : 16384;
+        const maxH = maxViewport ? maxViewport[1] : 16384;
+        const w = Math.min(maxW, Math.max(1, Math.round(window.innerWidth * dpr)));
+        const h = Math.min(maxH, Math.max(1, Math.round(window.innerHeight * dpr)));
+
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        perf.width = w;
+        perf.height = h;
+
+        const canvasAspect = w / h;
+        if (canvasAspect < bgAspect) {
+          coverScaleX = canvasAspect / bgAspect;
+          coverScaleY = 1.0;
+          coverOffsetX = (1.0 - coverScaleX) * 0.5;
+          coverOffsetY = 0.0;
+        } else {
+          coverScaleX = 1.0;
+          coverScaleY = bgAspect / canvasAspect;
+          coverOffsetX = 0.0;
+          coverOffsetY = (1.0 - coverScaleY) * 0.5;
+        }
+
+        ensureNebulaFbo(w, h);
+      }
+
+      // Deterministic frame renderer (bit-exact 60.0s seamless loop)
+      function renderFrame(tSec) {
+        if (!bgReady || !softFieldTex || !nebFbo) return;
+
+        const loopT = normalizeLoopTime(tSec);
+        const phase = loopT / LOOP_SECONDS;
+        const fullW = canvas.width;
+        const fullH = canvas.height;
+
+        // --- Pass 1: Half-res Living Domain-Warped Nebula + Flow Field (MRT) ---
+        gl.bindFramebuffer(gl.FRAMEBUFFER, nebFbo);
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+        gl.viewport(0, 0, nebW, nebH);
+        gl.disable(gl.BLEND);
+
+        gl.useProgram(nebulaProg);
+        gl.bindVertexArray(emptyVAO);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, softFieldTex);
+        gl.uniform1i(nebulaLoc.uSoftField, 0);
+        gl.uniform2f(nebulaLoc.uCoverScale, coverScaleX, coverScaleY);
+        gl.uniform2f(nebulaLoc.uCoverOffset, coverOffsetX, coverOffsetY);
+        gl.uniform1f(nebulaLoc.uPhase, phase);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        // --- Pass 2: Full-res Sharp 7680x2160 Anchor + Micro-Flow + Living Nebula Composite ---
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, fullW, fullH);
+        gl.disable(gl.BLEND);
+
+        gl.useProgram(compProg);
+        gl.bindVertexArray(emptyVAO);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, bgTex);
+        gl.uniform1i(compLoc.uBg, 0);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, softFieldTex);
+        gl.uniform1i(compLoc.uSoftField, 1);
+
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, nebColorTex);
+        gl.uniform1i(compLoc.uNebulaFbo, 2);
+
+        gl.activeTexture(gl.TEXTURE3);
+        gl.bindTexture(gl.TEXTURE_2D, nebFlowTex);
+        gl.uniform1i(compLoc.uFlowFbo, 3);
+
+        gl.uniform2f(compLoc.uCoverScale, coverScaleX, coverScaleY);
+        gl.uniform2f(compLoc.uCoverOffset, coverOffsetX, coverOffsetY);
+        gl.uniform1f(compLoc.uPhase, phase);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        // Unbind FBO textures before next frame's Pass 1 (zero driver feedback-loop hazard)
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.activeTexture(gl.TEXTURE3);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+
+        // Hardware Screen Blend for luminous cinema overlays (pure additive over dark space, silky rolloff over core)
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+
+        // --- Pass 3: Expanded Starfield + Chromatic Shimmer + Hero Anamorphic Lens Flares ---
+        if (starCount > 0) {
+          gl.useProgram(starProg);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, softFieldTex);
+          gl.uniform1i(starLoc.uSoftField, 0);
+          gl.uniform2f(starLoc.uCoverScale, coverScaleX, coverScaleY);
+          gl.uniform2f(starLoc.uCoverOffset, coverOffsetX, coverOffsetY);
+          gl.uniform1f(starLoc.uPhase, phase);
+          gl.bindVertexArray(starVAO);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, starCount);
+        }
+
+        // --- Pass 4: Layered Parallax Stardust & Glowing Golden/Blue Embers ---
+        gl.useProgram(dustProg);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, softFieldTex);
+        gl.uniform1i(dustLoc.uSoftField, 0);
+        gl.uniform2f(dustLoc.uCoverScale, coverScaleX, coverScaleY);
+        gl.uniform2f(dustLoc.uCoverOffset, coverOffsetX, coverOffsetY);
+        gl.uniform1f(dustLoc.uPhase, phase);
+        gl.bindVertexArray(dustVAO);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, DUST_COUNT);
+
+        // --- Pass 5: 6 Choreographed Meteors (1 Twin Pair + 4 Solos) ---
+        gl.useProgram(meteorProg);
+        gl.uniform2f(meteorLoc.uCoverScale, coverScaleX, coverScaleY);
+        gl.uniform2f(meteorLoc.uCoverOffset, coverOffsetX, coverOffsetY);
+        gl.uniform1f(meteorLoc.uLoopTime, loopT);
+        gl.bindVertexArray(meteorVAO);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, METEORS.length);
+
+        gl.bindVertexArray(null);
+        gl.disable(gl.BLEND);
+      }
+
+      // Animation loop & rolling 0.5s perf telemetry
+      let rafId = 0;
+      let startPerfMs = 0;
+      let sampleStartMs = 0;
+      let sampleFrames = 0;
+      let lastRenderedT = fixedT;
+
+      function tick(nowMs) {
+        if (!startPerfMs) {
+          startPerfMs = nowMs;
+          sampleStartMs = nowMs;
+        }
+        const tSec = (nowMs - startPerfMs) * 0.001;
+        lastRenderedT = tSec;
+        renderFrame(tSec);
+
+        sampleFrames++;
+        const elapsed = nowMs - sampleStartMs;
+        if (elapsed >= 500) {
+          perf.fps = Math.round((sampleFrames * 1000 / elapsed) * 100) / 100;
+          perf.avgFrameMs = Math.round((elapsed / sampleFrames) * 100) / 100;
+          sampleStartMs = nowMs;
+          sampleFrames = 0;
+        }
+
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function loadBackgroundImage(urls) {
+        return new Promise((resolve, reject) => {
+          let idx = 0;
+          function tryNext() {
+            if (idx >= urls.length) {
+              reject(new Error('Failed to load 7680x2160-wallpaper.png from all candidate URLs'));
+              return;
+            }
+            const img = new Image();
+            img.decoding = 'async';
+            img.onload = () => resolve(img);
+            img.onerror = () => {
+              idx++;
+              tryNext();
+            };
+            img.src = urls[idx];
+          }
+          tryNext();
+        });
+      }
+
+      async function loadStarCatalog(urls) {
+        for (const url of urls) {
+          try {
+            const resp = await fetch(url, { cache: 'no-cache' });
+            if (!resp.ok) continue;
+            const json = await resp.json();
+            if (json && Array.isArray(json.stars) && json.stars.length > 0) {
+              return json.stars;
+            }
+          } catch (_) {
+            // Fall through to next candidate or fallback catalog
+          }
+        }
+        return null;
+      }
+
+      function uploadBackgroundTexture(img) {
+        bgAspect = img.naturalWidth / img.naturalHeight;
+        const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 8192;
+        let source = img;
+        if (img.naturalWidth > maxTex || img.naturalHeight > maxTex) {
+          const scale = Math.min(maxTex / img.naturalWidth, maxTex / img.naturalHeight);
+          const off = document.createElement('canvas');
+          off.width = Math.floor(img.naturalWidth * scale);
+          off.height = Math.floor(img.naturalHeight * scale);
+          const ctx = off.getContext('2d');
+          ctx.drawImage(img, 0, 0, off.width, off.height);
+          source = off;
+        }
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, bgTex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+        const aniso = gl.getExtension('EXT_texture_filter_anisotropic')
+                   || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+        if (aniso) {
+          const maxAniso = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
+          gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
+        }
+
+        buildSoftField(bgTex);
+        bgReady = true;
+      }
+
+      window.addEventListener('resize', () => {
+        updateViewport();
+        if (bgReady) {
+          renderFrame(isPaused ? fixedT : lastRenderedT);
+        }
+      });
+
+      canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      });
+
+      // Boot sequence: load PNG + ./stars.json in parallel, precompute uSoftField, render & signal ready
+      updateViewport();
+      Promise.all([
+        loadBackgroundImage(BG_URLS),
+        loadStarCatalog(STARS_URLS)
+      ]).then(([img, stars]) => {
+        if (stars) {
+          uploadStars(stars);
+        }
+        uploadBackgroundTexture(img);
+        updateViewport();
+
+        if (isPaused) {
+          const t0 = performance.now();
+          renderFrame(fixedT);
+          gl.finish();
+          const dtMs = performance.now() - t0;
+          perf.fps = 0;
+          perf.avgFrameMs = Math.round(dtMs * 100) / 100;
+          perf.ready = true;
+        } else {
+          renderFrame(0);
+          perf.ready = true;
+          rafId = requestAnimationFrame(tick);
+        }
+      }).catch((err) => {
+        console.error('Deep Space Cinema init error:', err);
+      });
+    })();
+  </script>
+</body>
+</html>
