@@ -6,64 +6,298 @@ hs.autoLaunch(true)
 hs.dockIcon(true)
 hs.automaticallyCheckForUpdates(false)
 
--- Reload Hammerspoon config (Ctrl+Option+Cmd+H)
-hs.hotkey.bind({ "ctrl", "alt", "cmd" }, "h", function()
-    hs.reload()
-end)
+-- Load Linux-style keybinding, PaperWM settings, and global hotkey contracts
+LinuxKeys = dofile(hs.configdir .. "/linux_keys.lua")
+hs.window.animationDuration = LinuxKeys.PAPERWM_SETTINGS.animation_duration
 
 PaperWM = hs.loadSpoon("PaperWM")
 
--- Temporarily disable AXEnhancedUserInterface while moving/resizing windows so
--- Chromium/Electron apps resize smoothly without Accessibility lag.
-local origMoveWindow = PaperWM.windows.moveWindow
-PaperWM.windows.moveWindow = function(window, frame)
-    local axApp = nil
-    local wasEnhanced = false
-    if window then
-        local app = window:application()
-        if app then
-            axApp = hs.axuielement.applicationElement(app)
+-- Helper: temporarily disable AXEnhancedUserInterface on an application's AX
+-- element (fixes Chromium/Electron Accessibility resize & drag stutter) and
+-- return a restore function.
+local function disableEnhancedUIForApps(windows)
+    local restored = {}
+    local seenPid = {}
+    for _, win in ipairs(windows) do
+        local app = win and win:application()
+        local pid = app and app:pid()
+        if pid and not seenPid[pid] then
+            seenPid[pid] = true
+            local axApp = hs.axuielement.applicationElement(app)
             if axApp then
                 local ok, val = pcall(function()
                     return axApp:attributeValue("AXEnhancedUserInterface")
                 end)
                 if ok and val then
-                    wasEnhanced = true
                     pcall(function()
                         axApp:setAttributeValue("AXEnhancedUserInterface", false)
                     end)
+                    table.insert(restored, axApp)
                 end
             end
         end
     end
-
-    local ok, res = pcall(origMoveWindow, window, frame)
-
-    if wasEnhanced and axApp then
-        pcall(function()
-            axApp:setAttributeValue("AXEnhancedUserInterface", true)
-        end)
+    return function()
+        for _, axApp in ipairs(restored) do
+            pcall(function()
+                axApp:setAttributeValue("AXEnhancedUserInterface", true)
+            end)
+        end
     end
+end
 
+-- Wrap PaperWM.windows.moveWindow so Chromium/Electron apps resize smoothly.
+local origMoveWindow = PaperWM.windows.moveWindow
+PaperWM.windows.moveWindow = function(window, frame)
+    local restore = disableEnhancedUIForApps({ window })
+    local ok, res = pcall(origMoveWindow, window, frame)
+    restore()
     if not ok then
         error(res)
     end
     return res
 end
 
-PaperWM.window_ratios = { 0.33, 0.49, 0.66 }
-PaperWM.swipe_fingers = 3
-PaperWM.swipe_gain = 1.0
-PaperWM.window_gap = 8
+-- Fast O(1) lookup of live hs.window objects already cached in PaperWM.state
+-- (avoids PaperWM's default hs.window.get(id) IPC scan which costs ~49ms per
+-- window twice on every Cmd+click+drag start!).
+local function buildSpaceWindowMap(space)
+    local map = {}
+    local cols = PaperWM.state.windowList(space)
+    if cols then
+        for _, col in ipairs(cols) do
+            for _, win in ipairs(col) do
+                local id = win and win:id()
+                if id then
+                    map[id] = win
+                end
+            end
+        end
+    end
+    return map
+end
 
--- Mouse controls (for external mouse / docked use without trackpad):
---   Option+Cmd + drag anywhere on a window -> smoothly slide the whole strip
---   Option+Cmd + scroll wheel              -> scroll the strip left/right
---   Option+Cmd+Shift + drag a window       -> lift out and drop in a new tiled slot
-PaperWM.drag_window = { "alt", "cmd" }
-PaperWM.scroll_window = { "alt", "cmd" }
-PaperWM.scroll_gain = 40.0
-PaperWM.lift_window = { "alt", "cmd", "shift" }
+local function fastSlideWindows(self, space, screen_frame, winMap, frameMap)
+    local left_margin  = screen_frame.x + self.screen_margin
+    local right_margin = screen_frame.x2 - self.screen_margin
+
+    winMap = winMap or buildSpaceWindowMap(space)
+    frameMap = frameMap or {}
+    local windows = {}
+    local rawWindows = {}
+    for id, x in pairs(self.state.xPositions(space)) do
+        local window = winMap[id] or hs.window.get(id)
+        if window then
+            self.state.uiWatcherStop(id)
+            local frame = frameMap[id] or window:frame()
+            table.insert(windows, { window = window, frame = frame, x = x })
+            table.insert(rawWindows, window)
+        end
+    end
+
+    local restoreAX = disableEnhancedUIForApps(rawWindows)
+
+    while true do
+        local dx = coroutine.yield()
+        if not dx then break end
+        if dx ~= 0 then
+            for _, item in ipairs(windows) do
+                item.x = item.x + dx
+                local new_x = math.max(left_margin - item.frame.w, math.min(item.x, right_margin))
+                if new_x ~= item.frame.x then
+                    item.frame.x = new_x
+                    item.window:setTopLeft(new_x, item.frame.y)
+                end
+            end
+        end
+    end
+
+    restoreAX()
+    for _, item in ipairs(windows) do
+        self.state.uiWatcherStart(item.window:id())
+    end
+    windows = nil
+    rawWindows = nil
+
+    local focused_window = hs.window.focusedWindow()
+    if focused_window then
+        local frame = focused_window:frame()
+        local visible_window = nil
+        if frame.x < screen_frame.x then
+            visible_window = self.windows.getFirstVisibleWindow(space, screen_frame, self.windows.Direction.LEFT)
+        elseif frame.x2 > screen_frame.x2 then
+            visible_window = self.windows.getFirstVisibleWindow(space, screen_frame, self.windows.Direction.RIGHT)
+        end
+        if visible_window and visible_window ~= focused_window then
+            visible_window:focus()
+        else
+            self:tileSpace(space)
+        end
+    end
+
+    while true do
+        coroutine.yield()
+    end
+end
+
+-- Override PaperWM's swipeHandler, mouseHandler, and scrollHandler to eliminate
+-- the ~100-400ms hs.window.get(id) startup freeze on Cmd+click+drag, Cmd+scroll,
+-- and 3-finger trackpad swipes.
+PaperWM.events.swipeHandler = function(self)
+    local swipe_coro, screen_frame = nil, nil
+    return function(_id, swipeType, dx, dy)
+        if swipeType == PaperWM.events.Swipe.BEGIN then
+            local focused_window = hs.window.focusedWindow()
+            local focused_index = focused_window and self.state.windowIndex(focused_window)
+            local screen = focused_index and hs.screen(hs.spaces.spaceDisplay(focused_index.space))
+            if not screen then return end
+            screen_frame = screen:frame()
+            swipe_coro = coroutine.wrap(fastSlideWindows)
+            swipe_coro(self, focused_index.space, screen_frame, buildSpaceWindowMap(focused_index.space))
+        elseif swipe_coro and swipeType == PaperWM.events.Swipe.END then
+            swipe_coro(nil)
+            swipe_coro = nil
+        elseif swipe_coro and screen_frame and swipeType == PaperWM.events.Swipe.MOVED then
+            if math.abs(dy) >= math.abs(dx) then return end
+            swipe_coro(math.floor(self.swipe_gain * dx * screen_frame.w))
+        end
+    end
+end
+
+PaperWM.events.mouseHandler = function(self)
+    local LeftMouseDown    = hs.eventtap.event.types.leftMouseDown
+    local LeftMouseDragged = hs.eventtap.event.types.leftMouseDragged
+    local LeftMouseUp      = hs.eventtap.event.types.leftMouseUp
+    local MouseEventDeltaX = hs.eventtap.event.properties.mouseEventDeltaX
+    local MouseEventDeltaY = hs.eventtap.event.properties.mouseEventDeltaY
+    local lift_window, drag_coro = nil, nil
+
+    local function windowUnderCursorFast(event)
+        local cursor = hs.geometry.new(event:location())
+        local screen = hs.fnutils.find(hs.screen.allScreens(), function(s)
+            return cursor:inside(s:frame())
+        end)
+        if not screen then return nil, nil, nil, nil, nil end
+        local space = hs.spaces.activeSpaceOnScreen(screen)
+        if not space then return nil, nil, nil, nil, nil end
+        local winMap = buildSpaceWindowMap(space)
+        local frameMap = {}
+        for id, _ in pairs(self.state.xPositions(space)) do
+            local win = winMap[id]
+            if win then
+                local f = win:frame()
+                frameMap[id] = f
+                if cursor:inside(f) then
+                    return win, space, screen, winMap, frameMap
+                end
+            end
+        end
+        return nil, space, screen, winMap, frameMap
+    end
+
+    return function(event)
+        local delete_event = false
+        local et = event:getType()
+        if et == LeftMouseDown then
+            local flags = event:getFlags()
+            if self.drag_window and flags:containExactly(self.drag_window) then
+                local drag_window, space, screen, winMap, frameMap = windowUnderCursorFast(event)
+                if drag_window and space and screen then
+                    drag_coro = coroutine.wrap(fastSlideWindows)
+                    drag_coro(self, space, screen:frame(), winMap, frameMap)
+                    delete_event = true
+                end
+            elseif self.lift_window and flags:containExactly(self.lift_window) then
+                local win = windowUnderCursorFast(event)
+                if win then
+                    lift_window = win
+                    self.floating.toggleFloating(lift_window)
+                    delete_event = true
+                end
+            end
+        elseif et == LeftMouseDragged then
+            if drag_coro then
+                drag_coro(event:getProperty(MouseEventDeltaX))
+                delete_event = true
+            elseif lift_window then
+                local frame = lift_window:frame()
+                lift_window:setTopLeft(
+                    frame.x + event:getProperty(MouseEventDeltaX),
+                    frame.y + event:getProperty(MouseEventDeltaY)
+                )
+                delete_event = true
+            end
+        elseif et == LeftMouseUp then
+            if drag_coro then
+                drag_coro(nil)
+                drag_coro = nil
+                delete_event = true
+            elseif lift_window then
+                self.floating.toggleFloating(lift_window)
+                lift_window = nil
+                delete_event = true
+            end
+        end
+        return delete_event
+    end
+end
+
+PaperWM.events.scrollHandler = function(self)
+    local ScrollWheel  = hs.eventtap.event.types.scrollWheel
+    local FlagsChanged = hs.eventtap.event.types.flagsChanged
+    local DeltaAxis1   = hs.eventtap.event.properties.scrollWheelEventDeltaAxis1
+    local DeltaAxis2   = hs.eventtap.event.properties.scrollWheelEventDeltaAxis2
+    local flags_watcher, scroll_coro = nil, nil
+
+    return function(event)
+        local delete_event = false
+        if self.scroll_window and event:getType() == ScrollWheel
+            and event:getFlags():containExactly(self.scroll_window or {})
+        then
+            delete_event = true
+            if not scroll_coro then
+                local focused_window = hs.window.focusedWindow()
+                local focused_index = focused_window and self.state.windowIndex(focused_window)
+                local screen = focused_index and hs.screen(hs.spaces.spaceDisplay(focused_index.space))
+                if not screen then
+                    return delete_event
+                end
+                scroll_coro = coroutine.wrap(fastSlideWindows)
+                scroll_coro(self, focused_index.space, screen:frame(), buildSpaceWindowMap(focused_index.space))
+            end
+            local d1 = event:getProperty(DeltaAxis1)
+            local d2 = event:getProperty(DeltaAxis2)
+            local delta = (math.abs(d1) > math.abs(d2)) and d1 or d2
+            scroll_coro(delta * (self.scroll_gain or 1))
+            if not flags_watcher then
+                flags_watcher = hs.eventtap.new({ FlagsChanged }, function(fev)
+                    if not fev:getFlags():contain(self.scroll_window or {}) then
+                        if scroll_coro then
+                            scroll_coro(nil)
+                            scroll_coro = nil
+                        end
+                        if flags_watcher then
+                            flags_watcher:stop()
+                            flags_watcher = nil
+                        end
+                    end
+                    return false
+                end):start()
+            end
+        end
+        return delete_event
+    end
+end
+
+-- Apply user-tuned PaperWM settings from LinuxKeys contract
+PaperWM.window_ratios = LinuxKeys.PAPERWM_SETTINGS.window_ratios
+PaperWM.swipe_fingers = LinuxKeys.PAPERWM_SETTINGS.swipe_fingers
+PaperWM.swipe_gain    = LinuxKeys.PAPERWM_SETTINGS.swipe_gain
+PaperWM.window_gap    = LinuxKeys.PAPERWM_SETTINGS.window_gap
+PaperWM.drag_window   = LinuxKeys.PAPERWM_SETTINGS.drag_window
+PaperWM.scroll_window = LinuxKeys.PAPERWM_SETTINGS.scroll_window
+PaperWM.scroll_gain   = LinuxKeys.PAPERWM_SETTINGS.scroll_gain
+PaperWM.lift_window   = LinuxKeys.PAPERWM_SETTINGS.lift_window
 
 -- Ensure at least 4 user Spaces exist on the primary display (matches Linux 4-workspace setup)
 local function ensureFourSpaces()
@@ -94,86 +328,11 @@ end
 ensureFourSpaces()
 
 PaperWM.window_filter:setAppFilter("Hammerspoon", { rejectTitles = "^DesktopLiveWallpaper$" })
-local hotkeys = {}
-for action, binding in pairs(PaperWM.default_hotkeys) do
-    hotkeys[action] = binding
-end
-hotkeys.increase_width = { { "alt", "cmd" }, "=" }
-hotkeys.decrease_width = { { "alt", "cmd" }, "-" }
--- Linux-matching workspace shortcuts:
---   Cmd+1..4        -> native direct Space switch (relayed to symbolichotkeys 118..121)
---   Option+Cmd+1..4 -> move focused window to Space 1..4
-for i = 1, 4 do
-    local key = tostring(i)
-    hotkeys["switch_space_" .. key] = nil
-    hotkeys["move_window_" .. key] = { { "alt", "cmd" }, key }
-end
-PaperWM:bindHotkeys(hotkeys)
+PaperWM:bindHotkeys(LinuxKeys.buildPaperWMHotkeys(PaperWM.default_hotkeys))
 PaperWM:start()
 
--- Direct native Space switching via macOS symbolichotkeys IDs 118..121 (Ctrl+Option+1..4)
--- avoids PaperWM's Mission Control overview flash while keeping Cmd+1..4 isolated from
--- CtrlTabWatcher's per-PID synthetic Cmd+1..9 tab-switching events.
-SpaceSwitchHotkeys = {}
-for i = 1, 4 do
-    local key = tostring(i)
-    SpaceSwitchHotkeys[i] = hs.hotkey.bind({ "cmd" }, key, function()
-        local down = hs.eventtap.event.newKeyEvent({ "ctrl", "alt" }, key, true)
-        down:setFlags({ ctrl = true, alt = true })
-        down:post()
-        local up = hs.eventtap.event.newKeyEvent({ "ctrl", "alt" }, key, false)
-        up:setFlags({ ctrl = true, alt = true })
-        up:post()
-    end)
-end
-
--- Linux-style Ctrl+1..9 tab switching in non-terminal GUI apps (e.g. Chrome),
--- posted directly to the frontmost app PID so it bypasses global Cmd+1..4 Space hotkeys
--- while passing raw Ctrl+1..9 untouched to terminals.
-local TERMINAL_BUNDLE_IDS = {
-    ["com.apple.Terminal"] = true,
-    ["com.googlecode.iterm2"] = true,
-    ["com.mitchellh.ghostty"] = true,
-    ["net.kovidgoyal.kitty"] = true,
-    ["org.alacritty"] = true,
-    ["com.github.wez.wezterm"] = true,
-    ["dev.warp.Warp-Stable"] = true,
-    ["co.zeit.hyper"] = true,
-}
-
-local DIGIT_KEYCODES = {}
-for i = 1, 9 do
-    local d = tostring(i)
-    local kc = hs.keycodes.map[d]
-    if kc then
-        DIGIT_KEYCODES[kc] = d
-    end
-end
-
-CtrlTabWatcher = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function(ev)
-    local digit = DIGIT_KEYCODES[ev:getKeyCode()]
-    if not digit then return false end
-
-    local flags = ev:getFlags()
-    if not flags.ctrl or flags.cmd or flags.alt or flags.shift or flags.fn then
-        return false
-    end
-
-    local app = hs.application.frontmostApplication()
-    if not app then return false end
-    local bid = app:bundleID()
-    if bid and TERMINAL_BUNDLE_IDS[bid] then
-        return false
-    end
-
-    local down = hs.eventtap.event.newKeyEvent({ "cmd" }, digit, true)
-    down:setFlags({ cmd = true })
-    down:post(app)
-    local up = hs.eventtap.event.newKeyEvent({ "cmd" }, digit, false)
-    up:setFlags({ cmd = true })
-    up:post(app)
-    return true
-end):start()
+-- Start SecureInput-immune Carbon hotkey modals, mouse routing, and global hotkeys
+LinuxKeys.start()
 
 -- AC-only animated WebGL2 desktop wallpaper (zero GPU usage on battery)
 DesktopWallpaper = dofile(hs.configdir .. "/desktop_live.lua"):start()

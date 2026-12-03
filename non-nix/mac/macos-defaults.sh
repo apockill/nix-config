@@ -9,6 +9,12 @@ WALLPAPER="$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)/wallpapers/7680x2160-wall
 defaults write com.apple.dock mru-spaces -bool false
 # Enable "Displays have separate Spaces"
 defaults write com.apple.spaces spans-displays -bool false
+# Disable macOS default Ctrl+Left/Right Space-switching shortcuts (IDs 79..82)
+# and clear their keycodes (65535, 65535, 0) so Carbon RegisterEventHotKey
+# releases Ctrl+Left/Right immediately without -9878 collisions.
+for _hk_id in 79 80 81 82; do
+  defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add "$_hk_id" '<dict><key>enabled</key><false/><key>value</key><dict><key>parameters</key><array><integer>65535</integer><integer>65535</integer><integer>0</integer></array><key>type</key><string>standard</string></dict></dict>'
+done
 # Bind native "Switch to Desktop 1..4" (symbolichotkeys 118..121) to Ctrl+Option+1..4
 # (flags 262144 + 524288 = 786432) so Hammerspoon Cmd+1..4 relays directly to native
 # Space slides without opening Mission Control.
@@ -48,3 +54,5 @@ fi
 /System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u
 killall Dock
 killall WindowManager 2>/dev/null || true
+# Wait briefly for Dock to respawn so Hammerspoon's hs.spaces can bind cleanly on reload
+sleep 2
