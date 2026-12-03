@@ -72,6 +72,12 @@ for action, binding in pairs(PaperWM.default_hotkeys) do
 end
 hotkeys.increase_width = { { "alt", "cmd" }, "=" }
 hotkeys.decrease_width = { { "alt", "cmd" }, "-" }
+-- Linux-matching workspace shortcuts (Cmd+1..4 switch, Option+Cmd+1..4 move window)
+for i = 1, 4 do
+    local key = tostring(i)
+    hotkeys["switch_space_" .. key] = { { "cmd" }, key }
+    hotkeys["move_window_" .. key] = { { "alt", "cmd" }, key }
+end
 PaperWM:bindHotkeys(hotkeys)
 PaperWM:start()
 
