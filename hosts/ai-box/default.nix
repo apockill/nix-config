@@ -74,12 +74,14 @@
   # 4 cores caps a build at about 14 GB. The idle scheduling classes let any
   # other process take the CPU and disk first; a nice on the `nix build`
   # client doesn't reach the daemon's builders.
+  # Idle only ranks within the daemon's cgroup; CPUWeight 10 (default 100) puts builds below sibling services.
   nix.settings = {
     max-jobs = 1;
     cores = 4;
   };
   nix.daemonCPUSchedPolicy = "idle";
   nix.daemonIOSchedClass = "idle";
+  systemd.services.nix-daemon.serviceConfig.CPUWeight = 10;
 
   nix.gc = {
     automatic = true;
