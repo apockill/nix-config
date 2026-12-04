@@ -85,6 +85,7 @@ M.GLOBAL_HOTKEYS = {
     window_switcher  = { { "cmd" }, "s" },
     close_window     = { { "cmd" }, "q" },
     quit_app         = { { "alt", "cmd" }, "q" },
+    lock_screen      = { { "cmd" }, "l" },
     activity_monitor = { { "ctrl", "shift" }, "escape" },
     reload_config    = { { "ctrl", "alt", "cmd" }, "h" },
 }
@@ -254,6 +255,127 @@ function M.routeMouseClick(flags, bundleID)
         return { mods = { "cmd" }, button = "left" }
     end
     return nil
+end
+
+--- Pure Ctrl+scroll routing function.
+--- Maps pure Ctrl + vertical scroll wheel -> PID-direct Cmd+= (zoom in) /
+--- Cmd+- (zoom out) in non-terminal GUI apps (matching Linux Chrome/app zoom),
+--- while leaving terminals, zero deltas, and multi-modifier scrolls untouched.
+function M.routeCtrlScroll(flags, delta, bundleID)
+    flags = flags or {}
+    if bundleID ~= nil and M.TERMINAL_BUNDLE_IDS[bundleID] == true then
+        return nil
+    end
+    if type(delta) ~= "number" or delta == 0 then
+        return nil
+    end
+    if flags.ctrl and not flags.cmd and not flags.alt and not flags.shift and not flags.fn then
+        return { mods = { "cmd" }, key = (delta > 0) and "=" or "-" }
+    end
+    return nil
+end
+
+--- Pure Mission Control window-thumbnail title matcher.
+--- macOS Mission Control strips Chromium browser/profile suffixes (e.g.
+--- " - Google Chrome - Profile") from thumbnail AXTitles before middle-
+--- ellipsizing long titles, whereas hs.window:title() includes them.
+--- Matches exact titles, Chromium-stripped titles, and "prefix…suffix" ellipsized
+--- titles without modifying upstream PaperWM.spoon.
+function M.missionControlTitleMatches(candidate, title)
+    if type(candidate) ~= "string" or candidate == "" or type(title) ~= "string" or title == "" then
+        return false
+    end
+
+    local function matchesOne(cand, target)
+        if cand == target then
+            return true
+        end
+        local prefix, suffix = cand:match("^(.-)…(.*)$")
+        if not prefix or #prefix < 8 then
+            return false
+        end
+        return target:sub(1, #prefix) == prefix
+            and (suffix == "" or target:sub(#target - #suffix + 1) == suffix)
+    end
+
+    if matchesOne(candidate, title) then
+        return true
+    end
+
+    -- Strip Chromium/browser app + profile suffixes (e.g. " - Google Chrome - Profile")
+    local browserPatterns = {
+        "%s+%-%s+Google Chrome.*$",
+        "%s+%-%s+Chromium.*$",
+        "%s+%-%s+Brave.*$",
+        "%s+%-%s+Microsoft Edge.*$",
+    }
+    for _, pat in ipairs(browserPatterns) do
+        local stripped, n = title:gsub(pat, "")
+        if n > 0 and stripped ~= "" then
+            if matchesOne(candidate, stripped) then
+                return true
+            end
+            -- Also strip transient Chrome tab-status suffixes if Mission Control omits them
+            local clean = stripped
+                :gsub("%s+%-%s+High memory usage%s+%-%s+[^%-]+$", "")
+                :gsub("%s+%-%s+Audio playing$", "")
+                :gsub("%s+%-%s+Audio muted$", "")
+            if clean ~= stripped and clean ~= "" and matchesOne(candidate, clean) then
+                return true
+            end
+        end
+    end
+
+    return false
+end
+
+--- Pure titlebar grab-point calculator for zero-Mission-Control Space moves.
+--- Returns an ordered list of safe, on-screen { x, y } candidate points on a
+--- window's titlebar (avoiding traffic-light buttons, Chrome tabs, and the 4px
+--- top resize border).
+function M.computeTitlebarGrabPoints(winFrame, screenFrame, closeFrame, zoomFrame)
+    if type(winFrame) ~= "table" or type(screenFrame) ~= "table" then
+        return {}
+    end
+    local minX = math.max(winFrame.x + 10, screenFrame.x + 12)
+    local maxX = math.min(winFrame.x + winFrame.w - 10, screenFrame.x + screenFrame.w - 12)
+    if minX > maxX then
+        return {}
+    end
+
+    local function clampX(x)
+        return math.floor(math.max(minX, math.min(maxX, x)) + 0.5)
+    end
+
+    local candidates = {}
+    local function add(x, y)
+        if x >= minX and x <= maxX and y >= screenFrame.y and y < screenFrame.y + screenFrame.h then
+            table.insert(candidates, { x = math.floor(x + 0.5), y = math.floor(y + 0.5) })
+        end
+    end
+
+    local hasTallTopStrip = closeFrame and (closeFrame.y - winFrame.y) >= 10
+
+    if hasTallTopStrip and closeFrame and zoomFrame then
+        -- Tab-in-titlebar apps (Chrome, Electron/Antigravity, Cider):
+        -- 11-12px solid titlebar strip directly above the traffic lights has
+        -- zero tabs, zero buttons, and is below the 4px top resize edge.
+        local lightsCenterX = closeFrame.x + ((zoomFrame.x + zoomFrame.w) - closeFrame.x) / 2
+        local aboveLightsY = winFrame.y + math.max(5, math.min(7, math.floor((closeFrame.y - winFrame.y) / 2)))
+        add(lightsCenterX, aboveLightsY)
+    end
+
+    if zoomFrame then
+        -- Native macOS apps (Terminal, Finder, Notes, System Settings):
+        -- directly right of the green zoom button, vertically centered in titlebar.
+        add(zoomFrame.x + zoomFrame.w + 18, zoomFrame.y + zoomFrame.h / 2)
+    end
+
+    -- Fallback: top 6px drag strip centered in the visible portion of the window
+    add(clampX((minX + maxX) / 2), winFrame.y + 6)
+    add(clampX(winFrame.x + 40), winFrame.y + 6)
+
+    return candidates
 end
 
 --- Pure state machine detecting a solo Left-Command tap within timeoutSec
@@ -577,9 +699,17 @@ function M.start()
     end):start()
     syncModalForApp(hs.application.frontmostApplication())
 
-    -- 2. Mouse eventtap: pure Ctrl+left-click -> PID-direct Cmd+left-click + cancel solo Left-Cmd tap
-    --    Fast-path: only queries window/app under cursor when flags.ctrl is actually held,
-    --    adding ~0.001ms overhead on normal clicks and Cmd+drag!
+    -- 2. Mouse eventtap: pure Ctrl+left-click -> PID-direct Cmd+left-click,
+    --    pure Ctrl+scroll -> PID-direct Cmd+= / Cmd+- zoom in GUI apps,
+    --    plus cancel solo Left-Cmd tap on any mouse/scroll input.
+    --    Fast-path: only queries app/window when flags.ctrl is actually held,
+    --    adding ~0.001ms overhead on normal clicks, scrolling, and Cmd+drag!
+    local ScrollDeltaAxis1   = hs.eventtap.event.properties.scrollWheelEventDeltaAxis1
+    local ScrollPointAxis1   = hs.eventtap.event.properties.scrollWheelEventPointDeltaAxis1
+    local ScrollIsContinuous = hs.eventtap.event.properties.scrollWheelEventIsContinuous
+    local lastZoomTime = 0
+    local continuousZoomAcc = 0
+
     runtime.mouseTap = hs.eventtap.new({
         hs.eventtap.event.types.leftMouseDown,
         hs.eventtap.event.types.leftMouseUp,
@@ -614,6 +744,42 @@ function M.start()
         elseif et == hs.eventtap.event.types.leftMouseUp and runtime.swallowedCtrlClick then
             runtime.swallowedCtrlClick = false
             return true
+        elseif et == hs.eventtap.event.types.scrollWheel then
+            local flags = ev:getFlags()
+            if flags.ctrl and not flags.cmd and not flags.alt and not flags.shift and not flags.fn then
+                local app = hs.application.frontmostApplication()
+                local bid = app and app:bundleID() or nil
+                if bid ~= nil and M.TERMINAL_BUNDLE_IDS[bid] == true then
+                    return false
+                end
+                local now = hs.timer.secondsSinceEpoch()
+                local isCont = ev:getProperty(ScrollIsContinuous) or 0
+                local zoomDelta = 0
+                if isCont ~= 0 then
+                    local pd = ev:getProperty(ScrollPointAxis1) or 0
+                    if pd ~= 0 and (now - lastZoomTime >= 0.12) then
+                        continuousZoomAcc = continuousZoomAcc + pd
+                        if math.abs(continuousZoomAcc) >= 30 then
+                            zoomDelta = continuousZoomAcc
+                            continuousZoomAcc = 0
+                        end
+                    end
+                else
+                    local d1 = ev:getProperty(ScrollDeltaAxis1) or 0
+                    if d1 ~= 0 and (now - lastZoomTime >= 0.06) then
+                        zoomDelta = d1
+                    end
+                end
+                if zoomDelta ~= 0 and app then
+                    local routed = M.routeCtrlScroll(flags, zoomDelta, bid)
+                    if routed then
+                        lastZoomTime = now
+                        postKeyToApp(app, routed.mods, routed.key)
+                    end
+                end
+                -- Swallow pure Ctrl+scroll in GUI apps so the page doesn't scroll while zooming
+                return true
+            end
         end
 
         return false
@@ -650,6 +816,7 @@ function M.start()
         window_switcher  = showWindowSwitcher,
         close_window     = closeFocusedWindow,
         quit_app         = quitFrontmostApp,
+        lock_screen      = function() hs.caffeinate.lockScreen() end,
         activity_monitor = launchActivityMonitor,
         reload_config    = function() hs.reload() end,
     }
