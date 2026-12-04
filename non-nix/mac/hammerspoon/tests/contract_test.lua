@@ -732,6 +732,77 @@ test("Mouse: pure Ctrl+scroll zooms in/out (Cmd+=/Cmd+-) in GUI apps and skips t
     assertNil(M.routeCtrlScroll({ ctrl = true, shift = true }, 3, GUI_CHROME), "Ctrl+Shift+scroll must return nil")
 end)
 
+-- WHY: On macOS 26, Mission Control strips " - Google Chrome - <Profile>" from
+-- Chrome window thumbnails before middle-ellipsizing long titles, causing
+-- PaperWM's Option+Cmd+1..4 moveWindowToSpace to fail on Chrome windows.
+test("Mission Control: title matcher handles exact, Chrome profile-stripped, and ellipsized titles", function()
+    assertTrue(
+        M.missionControlTitleMatches("General Test Conversation...", "General Test Conversation..."),
+        "Exact non-Chrome title must match"
+    )
+    assertTrue(
+        M.missionControlTitleMatches("Tasks", "Tasks - Google Chrome - Work"),
+        "Mission Control tab title must match Chrome window title with profile suffix"
+    )
+    assertTrue(
+        M.missionControlTitleMatches("Google Gemini", "Google Gemini - Google Chrome"),
+        "Mission Control tab title must match Chrome window title without profile suffix"
+    )
+    assertTrue(
+        M.missionControlTitleMatches(
+            "is there a way to create a sample…to a specific workspace - Docs",
+            "is there a way to create a sample url that opens a new chat already set to a specific workspace - Docs - Google Chrome - Work"
+        ),
+        "Ellipsized Mission Control title must match stripped long Chrome title"
+    )
+    assertTrue(
+        M.missionControlTitleMatches(
+            "Keyboard Checker | The best online keyboard tester",
+            "Keyboard Checker | The best online keyboard tester - High memory usage - 1.2 GB - Google Chrome - Work"
+        ),
+        "Mission Control title must match Chrome title with transient High memory usage suffix"
+    )
+    assertFalse(
+        M.missionControlTitleMatches("Tasks", "Calendar - Google Chrome - Work"),
+        "Different Chrome tab title must NOT match"
+    )
+    assertFalse(
+        M.missionControlTitleMatches("", "Tasks - Google Chrome - Work"),
+        "Empty Mission Control candidate must NOT match"
+    )
+end)
+
+-- WHY: Zero-Mission-Control Option+Cmd+1..4 Space moves grab a safe point on
+-- the window's titlebar (above traffic lights on tab-in-titlebar apps like
+-- Chrome/Electron, or right of the zoom button on native macOS apps), always
+-- clamped inside the visible screen frame and below the 4px resize border.
+test("Titlebar grab point: computes safe on-screen grab points for Chrome and native apps", function()
+    local screen = { x = 0, y = 30, w = 5120, h = 1410 }
+
+    -- Chrome / Electron: traffic lights sit 12px below top edge -> grab above lights
+    local chromeWin = { x = 1500, y = 38, w = 1678, h = 1394 }
+    local chromeClose = { x = 1512, y = 50, w = 16, h = 16 }
+    local chromeZoom  = { x = 1558, y = 50, w = 16, h = 16 }
+    local pts = M.computeTitlebarGrabPoints(chromeWin, screen, chromeClose, chromeZoom)
+    assertTrue(#pts >= 2, "Chrome window must produce multiple fallback grab points")
+    assertTrue(pts[1].y >= chromeWin.y + 5 and pts[1].y < chromeClose.y, "Chrome primary grab must sit in solid strip above traffic lights")
+    assertTrue(pts[1].x >= chromeClose.x and pts[1].x <= chromeZoom.x + chromeZoom.w, "Chrome primary grab X must align over traffic lights (never over tabs)")
+
+    -- Native macOS app (e.g. Terminal/Notes): traffic lights sit 6px below top -> grab right of zoom button
+    local nativeWin = { x = 200, y = 38, w = 1000, h = 1394 }
+    local nativeClose = { x = 212, y = 44, w = 14, h = 14 }
+    local nativeZoom  = { x = 252, y = 44, w = 14, h = 14 }
+    local npts = M.computeTitlebarGrabPoints(nativeWin, screen, nativeClose, nativeZoom)
+    assertTrue(#npts >= 1, "Native window must produce grab points")
+    assertTrue(npts[1].x > nativeZoom.x + nativeZoom.w, "Native primary grab must sit right of the green zoom button")
+
+    -- Partially off-screen left window: grab points must still stay inside visible screen
+    local offWin = { x = -400, y = 38, w = 1678, h = 1394 }
+    local opts = M.computeTitlebarGrabPoints(offWin, screen, nil, nil)
+    assertTrue(#opts >= 1, "Partially off-screen window must still produce a visible grab point")
+    assertTrue(opts[1].x >= screen.x + 12 and opts[1].x < offWin.x + offWin.w, "Grab point must stay inside both screen and window")
+end)
+
 --------------------------------------------------------------------------------
 -- 4. LeftCmdTapTracker state machine: solo Left Cmd tap -> Mission Control
 --------------------------------------------------------------------------------

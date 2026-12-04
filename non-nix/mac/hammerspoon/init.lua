@@ -462,6 +462,184 @@ end
 ensureFourSpaces()
 
 PaperWM.window_filter:setAppFilter("Hammerspoon", { rejectTitles = "^DesktopLiveWallpaper$" })
+-- Patch PaperWM Mission Control thumbnail title matcher (used as fallback) so
+-- Chromium windows match cleanly despite " - Google Chrome - <Profile>" suffixes.
+if PaperWM.space and PaperWM.space.MissionControl and PaperWM.space.MissionControl.moveWindowToSpace then
+    local fn = PaperWM.space.MissionControl.moveWindowToSpace
+    for i = 1, 30 do
+        local name = debug.getupvalue(fn, i)
+        if not name then break end
+        if name == "titleMatches" then
+            debug.setupvalue(fn, i, LinuxKeys.missionControlTitleMatches)
+            break
+        end
+    end
+end
+
+-- Fast zero-Mission-Control Option+Cmd+1..4 window mover:
+-- Grabs a verified safe point on the window's titlebar (leftMouseDown + 2px nudge),
+-- triggers native macOS "Switch to Desktop 1..4" (Ctrl+Option+1..4) so macOS carries
+-- the held window directly to the target Space in one smooth slide (~300ms, no
+-- Mission Control overview flash), releases, and re-tiles on the destination Space.
+-- Falls back automatically to PaperWM's Mission Control drag if the grab is declined.
+local fastSpaceMoveActive = false
+local fastMoveEventNum = 42000
+
+local function postNativeSpaceSwitch(index)
+    local key = tostring(index)
+    local down = hs.eventtap.event.newKeyEvent({ "ctrl", "alt" }, key, true)
+    down:setFlags({ ctrl = true, alt = true })
+    down:post()
+    local up = hs.eventtap.event.newKeyEvent({ "ctrl", "alt" }, key, false)
+    up:setFlags({ ctrl = true, alt = true })
+    up:post()
+end
+
+local function pickSafeTitlebarPoint(win, screenFrame)
+    local wf = win:frame()
+    local axw = hs.axuielement.windowElement(win)
+    local cb = axw and axw:attributeValue("AXCloseButton")
+    local zb = axw and (axw:attributeValue("AXFullScreenButton") or axw:attributeValue("AXZoomButton"))
+    local cf = cb and cb:attributeValue("AXFrame")
+    local zf = zb and zb:attributeValue("AXFrame")
+    local candidates = LinuxKeys.computeTitlebarGrabPoints(wf, screenFrame, cf, zf)
+    local sys = hs.axuielement.systemWideElement()
+    local badRoles = {
+        AXButton = true,
+        AXRadioButton = true,
+        AXCheckBox = true,
+        AXMenuButton = true,
+        AXPopUpButton = true,
+        AXTextField = true,
+        AXTab = true,
+    }
+    for _, pt in ipairs(candidates) do
+        local el = sys and sys:elementAtPosition(pt)
+        local role = el and el:attributeValue("AXRole")
+        if not badRoles[role] then
+            return pt
+        end
+    end
+    return candidates[1]
+end
+
+local origMoveWindowToSpace = PaperWM.space.moveWindowToSpace
+PaperWM.space.moveWindowToSpace = function(index)
+    if fastSpaceMoveActive or (PaperWM.space.MissionControl and PaperWM.space.MissionControl.moving) then
+        return
+    end
+    -- Only Spaces 1..4 have native Ctrl+Option+1..4 symbolichotkeys bound
+    if type(index) ~= "number" or index < 1 or index > 4 then
+        return origMoveWindowToSpace(index)
+    end
+
+    local win = hs.window.focusedWindow()
+    if not win then return end
+    local newSpace = PaperWM.space.MissionControl:getSpaceID(index)
+    if not newSpace or hs.spaces.spaceType(newSpace) ~= "user" then return end
+    local winSpaces = hs.spaces.windowSpaces(win) or {}
+    if winSpaces[1] == newSpace then return end
+
+    local oldScreen = win:screen()
+    local newScreen = hs.screen(hs.spaces.spaceDisplay(newSpace))
+    if not oldScreen or not newScreen or oldScreen:id() ~= newScreen:id() then
+        return origMoveWindowToSpace(index)
+    end
+
+    local grabPt = pickSafeTitlebarPoint(win, oldScreen:frame())
+    if not grabPt then
+        return origMoveWindowToSpace(index)
+    end
+
+    fastSpaceMoveActive = true
+    local origCursor = hs.mouse.absolutePosition()
+    local wasTiled = not PaperWM.floating.isFloating(win)
+    if wasTiled then
+        PaperWM.floating.toggleFloating(win)
+    end
+
+    -- Pause mouse watchers so PaperWM Cmd+drag and sloppy focus ignore the synthetic hold
+    local pausedTaps = {}
+    local function pauseTap(tap)
+        if tap and tap:isEnabled() then
+            tap:stop()
+            table.insert(pausedTaps, tap)
+        end
+    end
+    pauseTap(PaperWM.events and PaperWM.events.mouse_watcher)
+    pauseTap(SloppyFocusWatcher)
+
+    fastMoveEventNum = fastMoveEventNum + 1
+    local evNum = fastMoveEventNum
+    local dragPt = { x = grabPt.x + 2, y = grabPt.y }
+    local ET = hs.eventtap.event.types
+    local EP = hs.eventtap.event.properties
+
+    local function postMouse(et, pt, dx)
+        hs.eventtap.event.newMouseEvent(et, pt)
+            :rawFlags(0)
+            :setProperty(EP.mouseEventNumber, evNum)
+            :setProperty(EP.mouseEventClickState, 1)
+            :setProperty(EP.mouseEventDeltaX, dx or 0)
+            :setProperty(EP.mouseEventDeltaY, 0)
+            :post()
+    end
+
+    local function finish(succeeded)
+        postMouse(ET.leftMouseUp, dragPt, 0)
+        hs.mouse.absolutePosition(origCursor)
+        for _, tap in ipairs(pausedTaps) do
+            tap:start()
+        end
+        fastSpaceMoveActive = false
+
+        if succeeded then
+            if wasTiled and PaperWM.floating.isFloating(win) then
+                PaperWM.floating.toggleFloating(win)
+            end
+            win:focus()
+        else
+            if wasTiled and PaperWM.floating.isFloating(win) then
+                PaperWM.floating.toggleFloating(win)
+            end
+            origMoveWindowToSpace(index)
+        end
+    end
+
+    -- Step 1: Move to titlebar grab spot and press left mouse button
+    hs.eventtap.event.newMouseEvent(ET.mouseMoved, grabPt):rawFlags(0):post()
+    hs.timer.doAfter(0.01, function()
+        postMouse(ET.leftMouseDown, grabPt, 0)
+        -- Step 2: Tiny 2px nudge so WindowServer locks the window into drag state
+        hs.timer.doAfter(0.015, function()
+            postMouse(ET.leftMouseDragged, dragPt, 2)
+            -- Step 3: Trigger native macOS Space slide (Ctrl+Option+1..4)
+            hs.timer.doAfter(0.015, function()
+                postNativeSpaceSwitch(index)
+                -- Step 4: Poll until window arrives on destination Space
+                local deadline = hs.timer.secondsSinceEpoch() + 0.90
+                local pollTimer = nil
+                pollTimer = hs.timer.doEvery(0.025, function()
+                    local curSpaces = hs.spaces.windowSpaces(win) or {}
+                    local arrived = false
+                    for _, s in ipairs(curSpaces) do
+                        if s == newSpace then arrived = true; break end
+                    end
+                    local activeNow = hs.spaces.activeSpaceOnScreen(newScreen)
+                    if arrived and activeNow == newSpace then
+                        pollTimer:stop()
+                        -- Brief 20ms settle so Space transition completes cleanly
+                        hs.timer.doAfter(0.02, function() finish(true) end)
+                    elseif hs.timer.secondsSinceEpoch() >= deadline then
+                        pollTimer:stop()
+                        finish(arrived)
+                    end
+                end)
+            end)
+        end)
+    end)
+end
+
 PaperWM:bindHotkeys(LinuxKeys.buildPaperWMHotkeys(PaperWM.default_hotkeys))
 PaperWM:start()
 
@@ -492,6 +670,9 @@ local function focusWindowUnderCursor()
     local now = hs.timer.secondsSinceEpoch()
     lastSloppyCheckTime = now
     if now < slideGuardUntil then return end
+    if fastSpaceMoveActive or (PaperWM.space and PaperWM.space.MissionControl and PaperWM.space.MissionControl.moving) then
+        return
+    end
     if next(hs.mouse.getButtons()) ~= nil then return end
 
     local mods = hs.eventtap.checkKeyboardModifiers()
