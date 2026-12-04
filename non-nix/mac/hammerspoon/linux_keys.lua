@@ -257,6 +257,24 @@ function M.routeMouseClick(flags, bundleID)
     return nil
 end
 
+--- Pure Ctrl+scroll routing function.
+--- Maps pure Ctrl + vertical scroll wheel -> PID-direct Cmd+= (zoom in) /
+--- Cmd+- (zoom out) in non-terminal GUI apps (matching Linux Chrome/app zoom),
+--- while leaving terminals, zero deltas, and multi-modifier scrolls untouched.
+function M.routeCtrlScroll(flags, delta, bundleID)
+    flags = flags or {}
+    if bundleID ~= nil and M.TERMINAL_BUNDLE_IDS[bundleID] == true then
+        return nil
+    end
+    if type(delta) ~= "number" or delta == 0 then
+        return nil
+    end
+    if flags.ctrl and not flags.cmd and not flags.alt and not flags.shift and not flags.fn then
+        return { mods = { "cmd" }, key = (delta > 0) and "=" or "-" }
+    end
+    return nil
+end
+
 --- Pure state machine detecting a solo Left-Command tap within timeoutSec
 --- (default 0.25s) with no other modifier, key, or mouse input during the press.
 function M.newLeftCmdTapTracker(timeoutSec)
@@ -578,9 +596,17 @@ function M.start()
     end):start()
     syncModalForApp(hs.application.frontmostApplication())
 
-    -- 2. Mouse eventtap: pure Ctrl+left-click -> PID-direct Cmd+left-click + cancel solo Left-Cmd tap
-    --    Fast-path: only queries window/app under cursor when flags.ctrl is actually held,
-    --    adding ~0.001ms overhead on normal clicks and Cmd+drag!
+    -- 2. Mouse eventtap: pure Ctrl+left-click -> PID-direct Cmd+left-click,
+    --    pure Ctrl+scroll -> PID-direct Cmd+= / Cmd+- zoom in GUI apps,
+    --    plus cancel solo Left-Cmd tap on any mouse/scroll input.
+    --    Fast-path: only queries app/window when flags.ctrl is actually held,
+    --    adding ~0.001ms overhead on normal clicks, scrolling, and Cmd+drag!
+    local ScrollDeltaAxis1   = hs.eventtap.event.properties.scrollWheelEventDeltaAxis1
+    local ScrollPointAxis1   = hs.eventtap.event.properties.scrollWheelEventPointDeltaAxis1
+    local ScrollIsContinuous = hs.eventtap.event.properties.scrollWheelEventIsContinuous
+    local lastZoomTime = 0
+    local continuousZoomAcc = 0
+
     runtime.mouseTap = hs.eventtap.new({
         hs.eventtap.event.types.leftMouseDown,
         hs.eventtap.event.types.leftMouseUp,
@@ -615,6 +641,42 @@ function M.start()
         elseif et == hs.eventtap.event.types.leftMouseUp and runtime.swallowedCtrlClick then
             runtime.swallowedCtrlClick = false
             return true
+        elseif et == hs.eventtap.event.types.scrollWheel then
+            local flags = ev:getFlags()
+            if flags.ctrl and not flags.cmd and not flags.alt and not flags.shift and not flags.fn then
+                local app = hs.application.frontmostApplication()
+                local bid = app and app:bundleID() or nil
+                if bid ~= nil and M.TERMINAL_BUNDLE_IDS[bid] == true then
+                    return false
+                end
+                local now = hs.timer.secondsSinceEpoch()
+                local isCont = ev:getProperty(ScrollIsContinuous) or 0
+                local zoomDelta = 0
+                if isCont ~= 0 then
+                    local pd = ev:getProperty(ScrollPointAxis1) or 0
+                    if pd ~= 0 and (now - lastZoomTime >= 0.12) then
+                        continuousZoomAcc = continuousZoomAcc + pd
+                        if math.abs(continuousZoomAcc) >= 30 then
+                            zoomDelta = continuousZoomAcc
+                            continuousZoomAcc = 0
+                        end
+                    end
+                else
+                    local d1 = ev:getProperty(ScrollDeltaAxis1) or 0
+                    if d1 ~= 0 and (now - lastZoomTime >= 0.06) then
+                        zoomDelta = d1
+                    end
+                end
+                if zoomDelta ~= 0 and app then
+                    local routed = M.routeCtrlScroll(flags, zoomDelta, bid)
+                    if routed then
+                        lastZoomTime = now
+                        postKeyToApp(app, routed.mods, routed.key)
+                    end
+                end
+                -- Swallow pure Ctrl+scroll in GUI apps so the page doesn't scroll while zooming
+                return true
+            end
         end
 
         return false

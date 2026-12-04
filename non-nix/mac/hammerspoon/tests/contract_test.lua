@@ -696,6 +696,42 @@ test("Mouse: non-Ctrl clicks and Ctrl+extra-modifier clicks pass through untouch
     end
 end)
 
+-- WHY: macOS Chrome intentionally omits Linux/Windows Ctrl+scroll page zoom;
+-- routing pure Ctrl+scroll up/down to PID-direct Cmd+=/Cmd+- restores Linux
+-- zoom ergonomics in GUI apps while leaving terminals and multi-mod scrolls alone.
+test("Mouse: pure Ctrl+scroll zooms in/out (Cmd+=/Cmd+-) in GUI apps and skips terminals", function()
+    for _, bid in ipairs(GUI_APPS) do
+        assertKeyMapping(
+            M.routeCtrlScroll({ ctrl = true }, 3, bid),
+            { "cmd" },
+            "=",
+            string.format("Ctrl+scroll up in %s must map to Cmd+= (zoom in)", bid)
+        )
+        assertKeyMapping(
+            M.routeCtrlScroll({ ctrl = true }, -3, bid),
+            { "cmd" },
+            "-",
+            string.format("Ctrl+scroll down in %s must map to Cmd+- (zoom out)", bid)
+        )
+    end
+
+    for _, bid in ipairs(ALL_TERMINALS) do
+        assertNil(
+            M.routeCtrlScroll({ ctrl = true }, 3, bid),
+            string.format("Ctrl+scroll up in terminal %s must pass through untouched (nil)", bid)
+        )
+        assertNil(
+            M.routeCtrlScroll({ ctrl = true }, -3, bid),
+            string.format("Ctrl+scroll down in terminal %s must pass through untouched (nil)", bid)
+        )
+    end
+
+    assertNil(M.routeCtrlScroll({ ctrl = true }, 0, GUI_CHROME), "Zero scroll delta must return nil")
+    assertNil(M.routeCtrlScroll({}, 3, GUI_CHROME), "Plain scroll must return nil")
+    assertNil(M.routeCtrlScroll({ cmd = true }, 3, GUI_CHROME), "Cmd+scroll (PaperWM) must return nil")
+    assertNil(M.routeCtrlScroll({ ctrl = true, shift = true }, 3, GUI_CHROME), "Ctrl+Shift+scroll must return nil")
+end)
+
 --------------------------------------------------------------------------------
 -- 4. LeftCmdTapTracker state machine: solo Left Cmd tap -> Mission Control
 --------------------------------------------------------------------------------
