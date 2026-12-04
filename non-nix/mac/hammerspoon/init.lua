@@ -693,6 +693,14 @@ local function focusWindowUnderCursor()
 
     local focused = hs.window.focusedWindow()
     local focusedId = focused and focused:id()
+    if focused then
+        -- Never steal focus while a transient popover, Chrome profile/extension
+        -- bubble, chooser, dialog, or sheet is focused (moving the mouse off the
+        -- trigger button toward the popup would otherwise dismiss it immediately).
+        if not focused:isStandard() or focused:subrole() ~= "AXStandardWindow" then
+            return
+        end
+    end
     if focusedId then
         if focusedId ~= lastFocusedId or not lastFocusedFrame then
             lastFocusedId = focusedId
