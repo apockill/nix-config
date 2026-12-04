@@ -177,6 +177,29 @@ end
 --     the top menu bar / bottom Dock strip (matching GNOME PaperWM panel scroll).
 local DRAG_INTERVAL = 1 / 120
 
+local function windowUnderPointFast(self, pt)
+    local cursor = hs.geometry.new(pt)
+    local screen = hs.fnutils.find(hs.screen.allScreens(), function(s)
+        return cursor:inside(s:frame())
+    end)
+    if not screen then return nil, nil, nil, nil, nil end
+    local space = hs.spaces.activeSpaceOnScreen(screen)
+    if not space then return nil, nil, nil, nil, nil end
+    local winMap = buildSpaceWindowMap(space)
+    local frameMap = {}
+    for id, _ in pairs(self.state.xPositions(space)) do
+        local win = winMap[id]
+        if win then
+            local f = win:frame()
+            frameMap[id] = f
+            if cursor:inside(f) then
+                return win, space, screen, winMap, frameMap
+            end
+        end
+    end
+    return nil, space, screen, winMap, frameMap
+end
+
 PaperWM.events.swipeHandler = function(self)
     local swipe_coro, screen_frame = nil, nil
     return function(_id, swipeType, dx, dy)
@@ -262,26 +285,7 @@ PaperWM.events.mouseHandler = function(self)
     end
 
     local function windowUnderCursorFast(event)
-        local cursor = hs.geometry.new(event:location())
-        local screen = hs.fnutils.find(hs.screen.allScreens(), function(s)
-            return cursor:inside(s:frame())
-        end)
-        if not screen then return nil, nil, nil, nil, nil end
-        local space = hs.spaces.activeSpaceOnScreen(screen)
-        if not space then return nil, nil, nil, nil, nil end
-        local winMap = buildSpaceWindowMap(space)
-        local frameMap = {}
-        for id, _ in pairs(self.state.xPositions(space)) do
-            local win = winMap[id]
-            if win then
-                local f = win:frame()
-                frameMap[id] = f
-                if cursor:inside(f) then
-                    return win, space, screen, winMap, frameMap
-                end
-            end
-        end
-        return nil, space, screen, winMap, frameMap
+        return windowUnderPointFast(self, event:location())
     end
 
     return function(event)
@@ -689,6 +693,14 @@ local function focusWindowUnderCursor()
 
     local focused = hs.window.focusedWindow()
     local focusedId = focused and focused:id()
+    if focused then
+        -- Never steal focus while a transient popover, Chrome profile/extension
+        -- bubble, chooser, dialog, or sheet is focused (moving the mouse off the
+        -- trigger button toward the popup would otherwise dismiss it immediately).
+        if not focused:isStandard() or focused:subrole() ~= "AXStandardWindow" then
+            return
+        end
+    end
     if focusedId then
         if focusedId ~= lastFocusedId or not lastFocusedFrame then
             lastFocusedId = focusedId
@@ -774,15 +786,199 @@ SloppyFocusWatcher = hs.eventtap.new({ hs.eventtap.event.types.mouseMoved }, fun
     return false
 end):start()
 
--- Re-tile cleanly after plugging/unplugging external displays (debounced so macOS finishes settling)
-local screenRetileTimer = nil
-ScreenWatcher = hs.screen.watcher.new(function()
-    if screenRetileTimer then screenRetileTimer:stop() end
-    screenRetileTimer = hs.timer.doAfter(1.5, function()
-        screenRetileTimer = nil
-        PaperWM:stop()
-        PaperWM:start()
+-- Middle-click + drag anywhere on a window slides the PaperWM ribbon 1:1
+-- without needing Cmd. Uses an 8px drag threshold so normal middle-click taps
+-- (<8px movement) replay immediately to close Chrome tabs or open links.
+local MIDDLE_DRAG_THRESHOLD = 8
+local MIDDLE_REPLAY_TAG = 0x50574D
+local midPending, midStart, midCoro = false, nil, nil
+local midAppliedX, midLatestX, midTimer, midIdleTicks = nil, nil, nil, 0
+
+local function stopMidTimer()
+    if midTimer then
+        midTimer:stop()
+        midTimer = nil
+    end
+    midIdleTicks = 0
+end
+
+local function flushMidDrag()
+    if midCoro and midLatestX and midAppliedX then
+        local dx = midLatestX - midAppliedX
+        if dx ~= 0 then
+            midAppliedX = midLatestX
+            midCoro(dx)
+            return true
+        end
+    end
+    return false
+end
+
+local function ensureMidTimer()
+    if midTimer then return end
+    midIdleTicks = 0
+    flushMidDrag()
+    midTimer = hs.timer.doEvery(DRAG_INTERVAL, function()
+        if flushMidDrag() then
+            midIdleTicks = 0
+        else
+            midIdleTicks = midIdleTicks + 1
+            if midIdleTicks >= 3 then
+                stopMidTimer()
+            end
+        end
     end)
+end
+
+do
+    local ET = hs.eventtap.event.types
+    local EP = hs.eventtap.event.properties
+    MiddleDragWatcher = hs.eventtap.new({
+        ET.otherMouseDown,
+        ET.otherMouseDragged,
+        ET.otherMouseUp,
+    }, function(ev)
+        if ev:getProperty(EP.eventSourceUserData) == MIDDLE_REPLAY_TAG then
+            return false
+        end
+        if ev:getProperty(EP.mouseEventButtonNumber) ~= 2 then
+            return false
+        end
+
+        local et = ev:getType()
+        if et == ET.otherMouseDown then
+            if not ev:getFlags():containExactly({}) then
+                return false
+            end
+            midPending = true
+            midStart = ev:location()
+            return true
+        elseif et == ET.otherMouseDragged then
+            if midCoro then
+                midLatestX = ev:location().x
+                ensureMidTimer()
+                return true
+            elseif midPending and midStart then
+                local loc = ev:location()
+                local dx = loc.x - midStart.x
+                local dy = loc.y - midStart.y
+                if (dx * dx + dy * dy) >= (MIDDLE_DRAG_THRESHOLD * MIDDLE_DRAG_THRESHOLD) then
+                    midPending = false
+                    local win, space, screen, winMap, frameMap = windowUnderPointFast(PaperWM, midStart)
+                    if win and space and screen then
+                        stopMidTimer()
+                        midAppliedX = midStart.x
+                        midLatestX = loc.x
+                        midCoro = coroutine.wrap(fastSlideWindows)
+                        midCoro(PaperWM, space, screen:frame(), winMap, frameMap)
+                        ensureMidTimer()
+                    end
+                end
+                return true
+            end
+        elseif et == ET.otherMouseUp then
+            if midCoro then
+                stopMidTimer()
+                flushMidDrag()
+                midCoro(nil)
+                midCoro = nil
+                midStart, midAppliedX, midLatestX = nil, nil, nil
+                return true
+            elseif midPending and midStart then
+                local downPt = midStart
+                local upPt = ev:location()
+                midPending = false
+                midStart = nil
+                -- Replay clean middle-click tap (closes Chrome tabs / opens links)
+                hs.timer.doAfter(0, function()
+                    local down = hs.eventtap.event.newMouseEvent(ET.otherMouseDown, downPt)
+                    down:setProperty(EP.mouseEventButtonNumber, 2)
+                    down:setProperty(EP.eventSourceUserData, MIDDLE_REPLAY_TAG)
+                    down:post()
+                    local up = hs.eventtap.event.newMouseEvent(ET.otherMouseUp, upPt)
+                    up:setProperty(EP.mouseEventButtonNumber, 2)
+                    up:setProperty(EP.eventSourceUserData, MIDDLE_REPLAY_TAG)
+                    up:post()
+                end)
+                return true
+            end
+        end
+        return false
+    end):start()
+end
+
+-- Keep PaperWM and eventtaps healthy across monitor plug/unplug and sleep/unlock.
+-- Avoids nuclear PaperWM:stop()/start() while locked (which caused hs.window.filter
+-- registration failures against loginwindow) and re-enables any CGEventTaps macOS
+-- quietly disables across sleep/display transitions.
+local screenRetileTimer = nil
+local systemLockedOrAsleep = false
+local pendingRefreshOnUnlock = false
+
+local function ensureRuntimeHealthy()
+    lastFocusedId = nil
+    lastFocusedFrame = nil
+    if SloppyFocusWatcher and not SloppyFocusWatcher:isEnabled() then
+        SloppyFocusWatcher:start()
+    end
+    if MiddleDragWatcher and not MiddleDragWatcher:isEnabled() then
+        MiddleDragWatcher:start()
+    end
+    if PaperWM.events and PaperWM.events.mouse_watcher and not PaperWM.events.mouse_watcher:isEnabled() then
+        PaperWM.events.mouse_watcher:start()
+    end
+    if PaperWM.events and PaperWM.events.scroll_watcher and not PaperWM.events.scroll_watcher:isEnabled() then
+        PaperWM.events.scroll_watcher:start()
+    end
+    if LinuxKeys and LinuxKeys.ensureEventTapsAlive then
+        LinuxKeys.ensureEventTapsAlive()
+    end
+end
+
+local function schedulePaperWMRefresh(delaySec)
+    if screenRetileTimer then
+        screenRetileTimer:stop()
+        screenRetileTimer = nil
+    end
+    if systemLockedOrAsleep then
+        pendingRefreshOnUnlock = true
+        return
+    end
+    screenRetileTimer = hs.timer.doAfter(delaySec or 0.9, function()
+        screenRetileTimer = nil
+        if systemLockedOrAsleep then
+            pendingRefreshOnUnlock = true
+            return
+        end
+        pendingRefreshOnUnlock = false
+        ensureRuntimeHealthy()
+        PaperWM.windows.refreshWindows()
+    end)
+end
+
+ScreenWatcher = hs.screen.watcher.new(function()
+    schedulePaperWMRefresh(0.9)
+end):start()
+
+PaperWMWakeWatcher = hs.caffeinate.watcher.new(function(eventType)
+    local cw = hs.caffeinate.watcher
+    if eventType == cw.screensDidSleep
+        or eventType == cw.systemWillSleep
+        or eventType == cw.screensDidLock
+        or eventType == cw.sessionDidResignActive
+    then
+        systemLockedOrAsleep = true
+    elseif eventType == cw.screensDidWake
+        or eventType == cw.systemDidWake
+        or eventType == cw.screensDidUnlock
+        or eventType == cw.sessionDidBecomeActive
+    then
+        systemLockedOrAsleep = false
+        ensureRuntimeHealthy()
+        if pendingRefreshOnUnlock then
+            schedulePaperWMRefresh(0.8)
+        end
+    end
 end):start()
 
 hs.alert.show("Hammerspoon + PaperWM loaded")
