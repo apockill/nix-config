@@ -479,6 +479,113 @@ local function switchToSpaceDirect(index)
     up:post()
 end
 
+local function getMissionControlState()
+    local mcGroup = nil
+    local wm = hs.application.applicationsForBundleID("com.apple.WindowManager")[1]
+    if wm then
+        local wme = hs.axuielement.applicationElement(wm)
+        for _, el in ipairs(wme or {}) do
+            if el.AXIdentifier == "mc.display" then
+                mcGroup = wme
+                break
+            end
+        end
+    end
+    if not mcGroup then
+        local dock = hs.application.applicationsForBundleID("com.apple.dock")[1]
+        if dock then
+            local de = hs.axuielement.applicationElement(dock)
+            for _, el in ipairs(de or {}) do
+                if el.AXIdentifier == "mc" then
+                    mcGroup = el
+                    break
+                end
+            end
+        end
+    end
+    if not mcGroup then
+        return false, 0
+    end
+
+    local maxBarH = 0
+    for _, disp in ipairs(mcGroup) do
+        if disp.AXIdentifier == "mc.display" then
+            for _, child in ipairs(disp) do
+                if child.AXIdentifier == "mc.spaces" then
+                    for _, sub in ipairs(child) do
+                        if sub.AXIdentifier == "mc.spaces.list" and sub.AXFrame then
+                            if sub.AXFrame.h > maxBarH then
+                                maxBarH = sub.AXFrame.h
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return true, maxBarH
+end
+
+local mcExpandTimer = nil
+
+local function toggleMissionControlExpanded()
+    if mcExpandTimer then
+        mcExpandTimer:stop()
+        mcExpandTimer = nil
+    end
+
+    local isOpen = getMissionControlState()
+    if isOpen then
+        hs.spaces.closeMissionControl()
+        return
+    end
+
+    local origPos = hs.mouse.absolutePosition()
+    local scr = hs.mouse.getCurrentScreen() or hs.screen.mainScreen()
+    if not scr then
+        hs.spaces.openMissionControl()
+        return
+    end
+    local full = scr:fullFrame()
+    local topPt = { x = math.floor(full.x + full.w / 2), y = full.y + 8 }
+    local topNudge = { x = topPt.x + 1, y = topPt.y }
+    local nudged = false
+
+    -- Open Mission Control and move cursor to the top Spaces bar immediately
+    -- (0ms blind wait) so macOS begins expanding live desktop thumbnails as
+    -- soon as Mission Control starts rendering.
+    hs.spaces.openMissionControl()
+    hs.eventtap.event.newMouseEvent(hs.eventtap.event.types.mouseMoved, topPt):rawFlags(0):post()
+
+    local deadline = hs.timer.secondsSinceEpoch() + 0.55
+    mcExpandTimer = hs.timer.doEvery(0.02, function()
+        -- If the user already moved the mouse themselves, stop immediately
+        local curPos = hs.mouse.absolutePosition()
+        if math.abs(curPos.x - topPt.x) > 40 or math.abs(curPos.y - topPt.y) > 40 then
+            if mcExpandTimer then mcExpandTimer:stop(); mcExpandTimer = nil end
+            return
+        end
+
+        local openNow, barH = getMissionControlState()
+        if openNow and barH > 40 then
+            if mcExpandTimer then mcExpandTimer:stop(); mcExpandTimer = nil end
+            hs.mouse.absolutePosition(origPos)
+            return
+        end
+
+        -- Once Mission Control appears with collapsed bar, send a 1px hover nudge
+        if openNow and not nudged then
+            nudged = true
+            hs.eventtap.event.newMouseEvent(hs.eventtap.event.types.mouseMoved, topNudge):rawFlags(0):post()
+        end
+
+        if hs.timer.secondsSinceEpoch() >= deadline then
+            if mcExpandTimer then mcExpandTimer:stop(); mcExpandTimer = nil end
+            hs.mouse.absolutePosition(origPos)
+        end
+    end)
+end
+
 local function launchBrowser()
     hs.task.new("/usr/bin/open", nil, { "-na", "Google Chrome", "--args", "--new-window" }):start()
 end
@@ -650,6 +757,10 @@ local function syncModalForApp(app)
 end
 
 function M.stop()
+    if mcExpandTimer then
+        mcExpandTimer:stop()
+        mcExpandTimer = nil
+    end
     if runtime.appWatcher then
         runtime.appWatcher:stop()
         runtime.appWatcher = nil
@@ -798,7 +909,7 @@ function M.start()
         if kc == 55 or ev:getFlags().ctrl or ev:getFlags().alt or ev:getFlags().shift or ev:getFlags().fn then
             local shouldToggle = runtime.leftCmdTap:onFlagsChanged(ev:getFlags(), hs.timer.secondsSinceEpoch())
             if shouldToggle then
-                hs.spaces.toggleMissionControl()
+                toggleMissionControlExpanded()
             end
         end
         return false
@@ -841,6 +952,18 @@ function M.start()
 
     runtime.started = true
     return M
+end
+
+function M.ensureEventTapsAlive()
+    if runtime.mouseTap and not runtime.mouseTap:isEnabled() then
+        runtime.mouseTap:start()
+    end
+    if runtime.flagsTap and not runtime.flagsTap:isEnabled() then
+        runtime.flagsTap:start()
+    end
+    if runtime.started then
+        syncModalForApp(hs.application.frontmostApplication())
+    end
 end
 
 function M.status()
