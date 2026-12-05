@@ -192,8 +192,13 @@ in
       rm -rf ${drillDir}
       trap 'rm -rf ${drillDir}' EXIT
       ${restic} check
+      # Restore each database with its -wal/-shm sidecars, as the backup takes
+      # them: without its WAL a database caught mid-checkpoint reads as
+      # malformed even though the backup holds it whole.
       ${restic} restore latest --target ${drillDir} ${
-        lib.concatMapStringsSep " " (f: "--include ${inSnapshot f}") drillFiles
+        lib.concatMapStringsSep " " (
+          f: "--include ${inSnapshot f} --include ${inSnapshot f}-wal --include ${inSnapshot f}-shm"
+        ) drillFiles
       }
       ${lib.concatMapStringsSep "\n" (f: ''
         test -s ${drillDir}${inSnapshot f}
