@@ -14,6 +14,9 @@
 #                       here (lingering). user@ isn't restarted by a switch, so the limit
 #                       arrives with the manager's next start (a reboot); the runner's own
 #                       arrives with its next start (`agent restart`, keep-old).
+#   nix-daemon          the sites repo's Nix checks (each folder's tests as a Nix build, DR-720)
+#                       run in the daemon's sandbox, so they get its limit: unbounded, their bus
+#                       tests run over shared memory as a merge's and the live apps' do.
 #
 # Sculpt's builders are agent-runner sessions too, so they get it as well. Everything else (a
 # login shell, a system service of its own) keeps the default 8 MiB and gets copies.
@@ -23,6 +26,7 @@
     ai-box-apps-runner.serviceConfig.LimitMEMLOCK = "infinity";
     hermes-agent.serviceConfig.LimitMEMLOCK = "infinity";
     "user@".serviceConfig.LimitMEMLOCK = "infinity";
+    nix-daemon.serviceConfig.LimitMEMLOCK = "infinity";
   };
   home-manager.users.${config.services.hermes-agent.user}.systemd.user.services.agent-runner.Service.LimitMEMLOCK =
     "infinity";
