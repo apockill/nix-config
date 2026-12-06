@@ -114,14 +114,14 @@ def stamp(t: float) -> str:
 
 
 def epoch(entry: Stamped) -> float | None:
-    """When an alert or event happened: its `t`, else its `at` (ISO with offset)."""
+    """When an alert or event happened: its `t`, else its `at` (ISO with offset); None if it
+    has neither. An `at` in another format raises."""
     t = entry.get("t")
     if isinstance(t, (int, float)):
         return float(t)
-    try:
-        return datetime.strptime(entry["at"], "%Y-%m-%dT%H:%M:%S%z").timestamp()
-    except (KeyError, TypeError, ValueError):
+    if "at" not in entry:
         return None
+    return datetime.strptime(entry["at"], "%Y-%m-%dT%H:%M:%S%z").timestamp()
 
 
 def alert_line(alert: Alert | None) -> str:
@@ -150,13 +150,15 @@ def away_from_rest(angles: list[float], rest_deg: list[float]) -> list[str]:
 def still_since(st: ArmState, now: float) -> float | None:
     """Since when the arm hasn't moved: its last move's start, or lab-arm's link coming up
     if it made none since. None while a move runs."""
-    move = st.get("move") or {}
+    move = st.get("move")
+    if move is None:
+        return now - st["connected_for_s"]
     if move.get("state") == "running":
         return None
     t = epoch(move)
-    if t is not None:
-        return t
-    return now - float(st.get("connected_for_s") or 0.0)
+    if t is None:
+        raise ValueError(f"lab-arm's last move has no time: {move}")
+    return t
 
 
 def last_release(events: list[Event]) -> float | None:
