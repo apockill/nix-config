@@ -38,9 +38,6 @@ let
     CLAUDE_CODE_OAUTH_TOKEN={{ op://ai-assistant/rbwlszwhjq7fyx75xzup2awm4a/oauth_token }}
     ANTHROPIC_TOKEN={{ op://ai-assistant/rbwlszwhjq7fyx75xzup2awm4a/oauth_token }}
 
-    # Gemini API key (backup)
-    GOOGLE_API_KEY={{ op://ai-assistant/szznxwsb7suugqxkj5gwo5v6iq/credential }}
-
     # "Discord bot": token and Alex's user ID (the only allowed user). The home channel, where
     # messages Hermes starts on its own go, is #general in Alex's server (a channel ID, not a
     # secret); the vault item's channel_id is the old DM.
