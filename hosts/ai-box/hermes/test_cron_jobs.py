@@ -9,104 +9,77 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).with_name("cron-jobs.sh")
+# Logs each verb; `create` adds the job, `resume` schedules it unless RESUME_IGNORED is set.
 FAKE_HERMES = """#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
-home = Path(os.environ["HERMES_HOME"])
+home, verb = Path(os.environ["HERMES_HOME"]), sys.argv[2]
 with (home / "calls").open("a") as f:
-    f.write(" ".join(sys.argv[2:3]) + "\\n")
+    f.write(verb + " ")
 jobs = home / "cron" / "jobs.json"
-verb = sys.argv[2]
+data = json.loads(jobs.read_text()) if jobs.exists() else {"jobs": []}
 if verb == "create":
-    jobs.parent.mkdir(exist_ok=True)
-    data = json.loads(jobs.read_text()) if jobs.exists() else {"jobs": []}
     data["jobs"].append({"id": "new", "name": sys.argv[4], "enabled": True, "state": "scheduled"})
-    jobs.write_text(json.dumps(data))
 elif verb == "resume" and not os.environ.get("RESUME_IGNORED"):
-    data = json.loads(jobs.read_text())
-    for j in data["jobs"]:
-        if j["id"] == sys.argv[3]:
-            j.update(enabled=True, state="scheduled")
-    jobs.write_text(json.dumps(data))
+    data["jobs"][0].update(enabled=True, state="scheduled")
+jobs.write_text(json.dumps(data))
 """
+JOB = {"schedule": "every 5m", "prompt": "p", "deliver": "discord", "model": "m"}
 
 
-def declare(
-    tmp: Path, jobs: object | str | None, **env: str
-) -> tuple[subprocess.CompletedProcess[str], list[str]]:
-    home = tmp / "hermes"
-    (home / "cron").mkdir(parents=True)
+def declare(tmp: Path, jobs: str | None, **env: str) -> tuple[int, str, str]:
+    """Runs the script; its exit code, stderr and the verbs it called."""
+    (tmp / "cron").mkdir()
     if jobs is not None:
-        text = jobs if isinstance(jobs, str) else json.dumps({"jobs": jobs})
-        (home / "cron" / "jobs.json").write_text(text)
-    bin_dir = tmp / "bin"
-    bin_dir.mkdir()
-    (bin_dir / "hermes").write_text(FAKE_HERMES)
-    (bin_dir / "hermes").chmod(0o755)
-    job = tmp / "job.json"
-    job.write_text(
-        json.dumps(
-            {
-                "name": "arm-alert",
-                "schedule": "every 5m",
-                "prompt": "p",
-                "deliver": "discord",
-                "model": "m",
-                "provider": "anthropic",
-                "script": "arm-alert-monitor.py",
-            }
-        )
-    )
+        (tmp / "cron" / "jobs.json").write_text(jobs)
+    (tmp / "hermes").write_text(FAKE_HERMES)
+    (tmp / "hermes").chmod(0o755)
+    job = {**JOB, "name": "arm-alert", "provider": "anthropic", "script": "s.py"}
+    (tmp / "job.json").write_text(json.dumps(job))
     r = subprocess.run(
-        ["bash", str(SCRIPT)],
+        ["bash", str(Path(__file__).with_name("cron-jobs.sh"))],
         env={
             **os.environ,
-            "PATH": f"{bin_dir}:{os.environ['PATH']}",
-            "HERMES_HOME": str(home),
-            "JOB": str(job),
             **env,
+            "PATH": f"{tmp}:{os.environ['PATH']}",
+            "HERMES_HOME": str(tmp),
+            "JOB": str(tmp / "job.json"),
         },
         capture_output=True,
         text=True,
         check=False,
     )
-    calls = home / "calls"
-    return r, calls.read_text().split() if calls.exists() else []
+    calls = tmp / "calls"
+    return r.returncode, r.stderr, calls.read_text() if calls.exists() else ""
 
 
-def job(state: str, enabled: bool) -> dict[str, object]:
-    return {"id": "a1", "name": "arm-alert", "enabled": enabled, "state": state}
+def existing(state: str, enabled: bool) -> str:
+    job = {"id": "a1", "name": "arm-alert", "enabled": enabled, "state": state}
+    return json.dumps({"jobs": [job]})
 
 
 def test_a_new_job_is_created(tmp_path: Path) -> None:
-    r, calls = declare(tmp_path, None)
-    assert r.returncode == 0, r.stderr
-    assert calls == ["create"]
+    assert declare(tmp_path, None) == (0, "", "create ")
 
 
 def test_a_scheduled_job_is_edited_only(tmp_path: Path) -> None:
-    r, calls = declare(tmp_path, [job("scheduled", True)])
-    assert r.returncode == 0, r.stderr
-    assert calls == ["edit"]
+    assert declare(tmp_path, existing("scheduled", True)) == (0, "", "edit ")
 
 
 def test_a_paused_job_is_resumed(tmp_path: Path) -> None:
-    r, calls = declare(tmp_path, [job("paused", False)])
-    assert r.returncode == 0, r.stderr
-    assert calls == ["edit", "resume"]
+    assert declare(tmp_path, existing("paused", False)) == (0, "", "edit resume ")
 
 
 def test_a_job_left_paused_fails(tmp_path: Path) -> None:
-    r, _ = declare(tmp_path, [job("paused", False)], RESUME_IGNORED="1")
-    assert r.returncode == 1
-    assert "arm-alert is not scheduled (enabled, state: false paused)" in r.stderr
+    code, err, _ = declare(tmp_path, existing("paused", False), RESUME_IGNORED="1")
+    assert code == 1
+    assert "arm-alert is not scheduled (enabled, state: false paused)" in err
 
 
 @pytest.mark.parametrize("text", ["{not json", '{"jobs": 3}'])
 def test_an_unreadable_jobs_file_fails_without_creating(
     tmp_path: Path, text: str
 ) -> None:
-    r, calls = declare(tmp_path, text)
-    assert r.returncode != 0
-    assert calls == []
+    code, _, calls = declare(tmp_path, text)
+    assert code != 0
+    assert calls == ""
