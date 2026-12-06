@@ -10,6 +10,8 @@
 {
   systemd.services.cloudflared = {
     description = "Cloudflare Tunnel (openclaw)";
+    # 5 starts in 5 minutes leave it failed: RestartSec alone keeps it under the default limit.
+    startLimitIntervalSec = 300;
     after = [
       "network-online.target"
       "hermes-secrets.service"

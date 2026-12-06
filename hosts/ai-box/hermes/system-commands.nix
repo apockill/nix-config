@@ -53,22 +53,18 @@ let
       exit "$rc"
     '';
 
-  # ai-box-switch: apply whatever is merged on master. Tries a live switch;
-  # if pre-switch checks inhibit it (kernel/firmware/driver updates), stages
-  # to the bootloader instead and asks for a reboot.
+  # ai-box-switch: apply whatever is merged on master. A build or switch
+  # failure fails; only a switch inhibitor (kernel/firmware/driver updates)
+  # stages it to the bootloader instead and asks for a reboot.
   switchWorker = pkgs.writeShellScript "ai-box-switch-worker" ''
-    echo "Attempting live switch to master..."
-    if ${nixos-rebuild} switch --refresh --flake github:apockill/nix-config#ai-box; then
-      echo "Live switch to master succeeded."
-    else
-      echo "Live switch inhibited or failed. Staging to bootloader instead..."
-      if ${nixos-rebuild} boot --refresh --flake github:apockill/nix-config#ai-box; then
-        echo ">>> STAGED_REBOOT_REQUIRED: System staged to bootloader. Ask user before rebooting. <<<"
-      else
-        echo "Build failed for both switch and boot."
-        exit 1
-      fi
+    set -euo pipefail
+    system=$(${config.nix.package}/bin/nix build --refresh --no-link --print-out-paths \
+      github:apockill/nix-config#nixosConfigurations.ai-box.config.system.build.toplevel)
+    if "$system/bin/switch-to-configuration" check; then
+      exec ${nixos-rebuild} switch --store-path "$system"
     fi
+    ${nixos-rebuild} boot --store-path "$system"
+    echo ">>> STAGED_REBOOT_REQUIRED: System staged to bootloader. Ask user before rebooting. <<<"
   '';
 
   # ai-box-test: activate the local checkout without touching the bootloader.

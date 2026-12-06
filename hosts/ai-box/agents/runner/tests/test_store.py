@@ -112,6 +112,13 @@ def test_last_event_skips_a_torn_last_line(tmp_path: Path) -> None:
     assert files.last_event() == (9, 9.5)
 
 
+def test_an_unreadable_event_log_raises(tmp_path: Path) -> None:
+    files = SessionFiles(tmp_path / "job")
+    files.events.mkdir(parents=True)
+    with pytest.raises(IsADirectoryError):
+        files.last_event()
+
+
 def test_a_log_that_cannot_be_written_is_reported(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

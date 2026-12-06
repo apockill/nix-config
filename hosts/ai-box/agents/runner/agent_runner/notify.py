@@ -25,8 +25,6 @@ class Notifier:
     def notify(self, message: str, done: Callable[[str, Outcome], None]) -> None:
         """Print the message, and send it in the background; `done` gets it and the outcome."""
         print(message, file=sys.stderr, flush=True)
-        if not self.command:
-            return
         task = asyncio.create_task(self._send(message, done))
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)

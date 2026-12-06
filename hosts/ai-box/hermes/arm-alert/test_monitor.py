@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import monitor
+import pytest
 
 REST = [27.59, 46.59, 41.64, 12.3, -84.19, -5.62]
 NOW = 1_800_000_000.0
@@ -128,6 +129,22 @@ def test_no_move_since_the_link_came_up_counts_from_then() -> None:
         "connected_for_s": 100.0,
     }
     assert monitor.arm_line(st, REST, [], None, NOW) == "arm: powered out of its rest"
+
+
+def test_a_move_time_in_another_format_raises() -> None:
+    st: monitor.ArmState = {
+        **state(angles=out_of_rest()),
+        "move": {"at": "2026-11-18T11:43:11.5-08:00", "state": "done"},
+    }
+    with pytest.raises(ValueError):
+        monitor.arm_line(st, REST, [], None, NOW)
+
+
+def test_no_move_and_no_link_time_raises() -> None:
+    st: monitor.ArmState = {**state(angles=out_of_rest()), "move": None}
+    del st["connected_for_s"]
+    with pytest.raises(KeyError):
+        monitor.arm_line(st, REST, [], None, NOW)
 
 
 def test_a_disconnected_arm_is_unknown() -> None:

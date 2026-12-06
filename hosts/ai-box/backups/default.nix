@@ -88,7 +88,6 @@ in
     description = "Fetch backup credentials from 1Password";
     wants = [ "network-online.target" ];
     after = [ "network-online.target" ];
-    unitConfig.ConditionPathExists = serviceAccountEnv;
     path = [ pkgs._1password-cli ];
     # op needs a writable config dir and a system service has no $HOME.
     environment.OP_CONFIG_DIR = "${secretsDir}/op";
@@ -118,7 +117,6 @@ in
     inherit repository;
     passwordFile = "${secretsDir}/restic-password";
     rcloneConfigFile = "${secretsDir}/rclone.conf";
-    initialize = true;
     # Generated at backup time so SQLite's -wal/-shm files (recent writes) are
     # included next to declared databases, but only when they exist, and so
     # `*` segments expand to what's in the snapshot (nullglob: a pattern with
@@ -134,7 +132,7 @@ in
     '';
     exclude = map inSnapshot excluded;
     backupPrepareCommand = ''
-      ${btrfs} subvolume delete ${snapshot} 2>/dev/null || true
+      if [ -e ${snapshot} ]; then ${btrfs} subvolume delete ${snapshot}; fi
       ${btrfs} subvolume snapshot -r /persist ${snapshot}
     '';
     backupCleanupCommand = ''

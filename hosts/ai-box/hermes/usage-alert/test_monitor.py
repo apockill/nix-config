@@ -133,13 +133,16 @@ def test_boot_partition_is_its_own_resource(
     assert run(tmp_path, capsys, memory_percent=50) == "OVER disk:/boot\n"
 
 
-def test_unreadable_state_counts_as_nothing_over(tmp_path: Path) -> None:
+def test_no_state_file_is_nothing_over(tmp_path: Path) -> None:
+    assert monitor.load_state(tmp_path / "over.json") == set()
+
+
+@pytest.mark.parametrize("text", ["{not json", '{"disk:/": true}', "[1]"])
+def test_an_unreadable_state_file_fails(tmp_path: Path, text: str) -> None:
     state = tmp_path / "over.json"
-    assert monitor.load_state(state) == set()
-    state.write_text("{not json")
-    assert monitor.load_state(state) == set()
-    state.write_text('{"disk:/": true}')
-    assert monitor.load_state(state) == set()
+    state.write_text(text)
+    with pytest.raises(ValueError):
+        monitor.load_state(state)
 
 
 def test_state_round_trips(tmp_path: Path) -> None:

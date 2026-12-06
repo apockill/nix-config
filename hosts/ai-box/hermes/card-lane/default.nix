@@ -56,6 +56,8 @@ in
         Description = "Kanban cards assigned to coder, worked on the agent runner";
         Wants = [ "agent-runner.service" ];
         After = [ "agent-runner.service" ];
+        # 5 starts in 5 minutes leave it failed: RestartSec alone keeps it under the default limit.
+        StartLimitIntervalSec = 300;
       };
       Service = {
         ExecStart = lib.escapeShellArgs command;

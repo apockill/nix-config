@@ -30,6 +30,8 @@ in
 {
   systemd.services.ai-box-apps-runner = {
     description = "Supervisor and health recorder for ai-box web apps";
+    # 5 starts in 5 minutes leave it failed: RestartSec alone keeps it under the default limit.
+    startLimitIntervalSec = 300;
     after = [ "network.target" ];
     wantedBy = [ "multi-user.target" ];
     # Never start on a state root that isn't the persistent one (../state/paths.nix): on a

@@ -33,18 +33,15 @@ failed = {
 }
 if failed:
     last = {}
-    try:
-        with (STATE / "events.jsonl").open() as f:
-            for line in f:
-                e = json.loads(line)
-                if (
-                    e.get("event") == "status"
-                    and e.get("status") == "failed"
-                    and "restarts" in e
-                ):
-                    last[e["app"]] = e
-    except (OSError, ValueError):
-        pass
+    with (STATE / "events.jsonl").open() as f:
+        for line in f:
+            e = json.loads(line)
+            if (
+                e.get("event") == "status"
+                and e.get("status") == "failed"
+                and "restarts" in e
+            ):
+                last[e["app"]] = e
     for name, a in sorted(failed.items()):
         e = last.get(name, {})
         problems.append(

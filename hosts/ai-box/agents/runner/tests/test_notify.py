@@ -50,18 +50,3 @@ def test_notify_runs_in_the_background_and_reports(
     assert got == [("m", Outcome(False, "exit 1: "))]
     err = capsys.readouterr().err
     assert "m\n" in err and "notify failed: exit 1" in err
-
-
-def test_without_a_command_the_message_is_only_printed(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    got: list[tuple[str, Outcome]] = []
-
-    async def main() -> None:
-        Notifier([]).notify(
-            "m", lambda message, outcome: got.append((message, outcome))
-        )
-
-    asyncio.run(main())
-    assert got == []
-    assert capsys.readouterr().err == "m\n"

@@ -121,14 +121,14 @@ def over(usages: list[Usage], was_over: set[str]) -> set[str]:
 
 
 def load_state(path: Path) -> set[str]:
-    """The resources that were over at the last tick."""
+    """The resources that were over at the last tick (none on the first run)."""
     try:
         names = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return set()  # first run, or a lost file: start from nothing over
-    if not isinstance(names, list):
+    except FileNotFoundError:
         return set()
-    return {name for name in names if isinstance(name, str)}
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise ValueError(f"{path}: not a list of names: {names!r}")
+    return set(names)
 
 
 def save_state(path: Path, names: set[str]) -> None:

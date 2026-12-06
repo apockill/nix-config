@@ -324,7 +324,7 @@ def uncommitted_in_git_paths(declared: Mapping[Path, Declaration]) -> list[Path]
             check=False,
         )
         if result.returncode != 0:
-            continue  # not a repo (yet), or git isn't available
+            raise RuntimeError(f"git status in {repo}: {result.stderr.strip()}")
         for entry in result.stdout.split("\0"):
             # "?? path" is untracked, "!! path" is ignored; directories that
             # are entirely uncommitted come back as one entry ending in "/".
