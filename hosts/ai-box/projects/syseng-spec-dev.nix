@@ -46,13 +46,11 @@ in
     {
       home.packages = [ spec ];
 
-      # Clone once if missing. Not fatal: with no network at boot the next
-      # activation (switch or boot) tries again.
+      # Clone once if missing; a failed clone fails the activation.
       home.activation.sysengSpecDevClone = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         if [ ! -e ${dir}/.git ]; then
           run mkdir -p ${dir}
-          run ${pkgs.git}/bin/git clone https://${repo}.git ${dir} \
-            || echo "syseng-spec-dev: clone failed; retried on the next activation" >&2
+          run ${pkgs.git}/bin/git clone https://${repo}.git ${dir}
         fi
       '';
     };
