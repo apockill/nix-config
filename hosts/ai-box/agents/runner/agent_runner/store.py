@@ -156,9 +156,8 @@ class SessionFiles:
                         with contextlib.suppress(ValidationError):
                             event = Event.model_validate_json(line)
                             return event.seq, event.ts
-        except OSError:
+        except FileNotFoundError:
             pass
-        return 0, 0.0
         return 0, 0.0
 
 
@@ -172,7 +171,7 @@ class Store:
         return SessionFiles(self.root / "sessions" / name)
 
     def remove(self, name: str) -> None:
-        shutil.rmtree(self.files(name).folder, ignore_errors=True)
+        shutil.rmtree(self.files(name).folder)
 
     def load(self, now: float) -> tuple[list[Record], list[Unreadable]]:
         """Every record on disk, oldest name first (ended ones past retention are deleted), and
@@ -194,7 +193,7 @@ class Store:
                 unreadable.append(Unreadable(path.parent.name, str(e).splitlines()[0]))
                 continue
             if record.state in ENDED and now - record.updated_at > KEEP_ENDED_SECONDS:
-                shutil.rmtree(files.folder, ignore_errors=True)
+                shutil.rmtree(files.folder)
                 continue
             records.append(record)
         return records, unreadable

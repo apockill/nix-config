@@ -61,12 +61,11 @@ class Settings:
                 )
             return value
 
-        notify = environ.get("AGENT_RUNNER_NOTIFY", "")
         return cls(
             Path(need("AGENT_RUNNER_SOCKET")),
             Path(need("AGENT_RUNNER_STATE")),
             Path(need("AGENT_RUNNER_AGENTS")),
-            notify.split(),
+            need("AGENT_RUNNER_NOTIFY").split(),
             environ.get("AGENT_RUNNER_OWN_CGROUP") == "1",
         )
 

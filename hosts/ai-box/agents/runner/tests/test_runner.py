@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import override
 
 import pytest
 from agent_runner.api_types import SessionList, SessionSummary, StartRequest
@@ -13,11 +16,19 @@ from agent_runner.base import JsonObject, JsonValue
 from agent_runner.config import KEEP_ENDED_SECONDS, Config
 from agent_runner.errors import RunnerError
 from agent_runner.events import Event, Prompted, State
-from agent_runner.notify import Notifier
+from agent_runner.notify import Notifier, Outcome
 from agent_runner.peers import Peers
 from agent_runner.runner import Runner
 from agent_runner.store import Record, Store
 from conftest import Service, fake_agent
+
+
+class Printed(Notifier):
+    """Prints each notice only: these tests run the runner outside an event loop."""
+
+    @override
+    def notify(self, message: str, done: Callable[[str, Outcome], None]) -> None:
+        print(message, file=sys.stderr, flush=True)
 
 
 def runner(tmp: Path) -> Runner:
@@ -31,7 +42,9 @@ def runner(tmp: Path) -> Runner:
             "refused_env": ["ANTHROPIC_API_KEY"],
         }
     )
-    return Runner(config, Store(tmp / "state"), Notifier([]), Peers(str(tmp / "sock")))
+    return Runner(
+        config, Store(tmp / "state"), Printed(["notify-alex"]), Peers(str(tmp / "sock"))
+    )
 
 
 def start(tmp: Path, **fields: JsonValue) -> StartRequest:

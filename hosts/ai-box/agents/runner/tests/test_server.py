@@ -18,6 +18,7 @@ ENV = {
     "AGENT_RUNNER_SOCKET": "/run/s",
     "AGENT_RUNNER_STATE": "/state",
     "AGENT_RUNNER_AGENTS": "/agents.json",
+    "AGENT_RUNNER_NOTIFY": "notify-alex",
 }
 
 
@@ -26,7 +27,6 @@ def test_settings_from_the_environment() -> None:
     assert s == Settings(
         Path("/run/s"), Path("/state"), Path("/agents.json"), ["notify-alex", "--quiet"]
     )
-    assert Settings.from_env(ENV).notify == []
 
 
 @pytest.mark.parametrize("missing", sorted(ENV))
@@ -40,7 +40,7 @@ def test_a_missing_setting(missing: str) -> None:
 
 def settings(tmp: Path, agents: object) -> Settings:
     (tmp / "agents.json").write_text(json.dumps(agents))
-    return Settings(tmp / "run" / "sock", tmp / "state", tmp / "agents.json", [])
+    return Settings(tmp / "run" / "sock", tmp / "state", tmp / "agents.json", ["true"])
 
 
 def test_serve_until_stopped(tmp_path: Path) -> None:
