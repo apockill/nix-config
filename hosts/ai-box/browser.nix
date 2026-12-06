@@ -19,6 +19,8 @@ in
   # 1. Virtual X11 display
   systemd.services.browser-xvfb = {
     description = "Virtual X11 display for agent browser";
+    # 5 starts in 5 minutes leave it failed: RestartSec alone keeps it under the default limit.
+    startLimitIntervalSec = 300;
     wantedBy = [ "multi-user.target" ];
     serviceConfig = {
       User = "hermes";
@@ -32,6 +34,7 @@ in
   # 2. VNC server attached to virtual display
   systemd.services.browser-x11vnc = {
     description = "x11vnc server on virtual display";
+    startLimitIntervalSec = 300;
     after = [ "browser-xvfb.service" ];
     requires = [ "browser-xvfb.service" ];
     wantedBy = [ "multi-user.target" ];
@@ -47,6 +50,7 @@ in
   # 3. Chromium running on :99 with CDP exposed on localhost:9222
   systemd.services.browser-chromium = {
     description = "Chromium instance with CDP and persistent profile";
+    startLimitIntervalSec = 300;
     after = [ "browser-xvfb.service" ];
     requires = [ "browser-xvfb.service" ];
     wantedBy = [ "multi-user.target" ];
