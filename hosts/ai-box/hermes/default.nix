@@ -256,7 +256,6 @@ in
     after = [ "network-online.target" ];
     before = [ "hermes-agent.service" ];
     requiredBy = [ "hermes-agent.service" ];
-    unitConfig.ConditionPathExists = serviceAccountEnv;
     path = [ pkgs._1password-cli ];
     # op needs a writable config dir and a system service has no $HOME
     environment.OP_CONFIG_DIR = "${secretsDir}/op";
