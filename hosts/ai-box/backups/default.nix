@@ -117,7 +117,6 @@ in
     inherit repository;
     passwordFile = "${secretsDir}/restic-password";
     rcloneConfigFile = "${secretsDir}/rclone.conf";
-    initialize = true;
     # Generated at backup time so SQLite's -wal/-shm files (recent writes) are
     # included next to declared databases, but only when they exist, and so
     # `*` segments expand to what's in the snapshot (nullglob: a pattern with
