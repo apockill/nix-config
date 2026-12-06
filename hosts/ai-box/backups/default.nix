@@ -132,7 +132,7 @@ in
     '';
     exclude = map inSnapshot excluded;
     backupPrepareCommand = ''
-      ${btrfs} subvolume delete ${snapshot} 2>/dev/null || true
+      if [ -e ${snapshot} ]; then ${btrfs} subvolume delete ${snapshot}; fi
       ${btrfs} subvolume snapshot -r /persist ${snapshot}
     '';
     backupCleanupCommand = ''
