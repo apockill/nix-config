@@ -109,13 +109,18 @@ let
 
   # The service gets only the secrets its agents pass through (the subscription token), read from
   # the secrets file, which may not be there yet at boot: user services can't wait for
-  # hermes-secrets, a system unit.
+  # hermes-secrets, a system unit. It fails if one is still missing after 5 minutes.
   passEnv = lib.unique (lib.concatMap (a: a.passEnv) (lib.attrValues runnerCfg.agents));
   serve = pkgs.writeShellScript "agent-runner-serve" ''
+    set -euo pipefail
     for _ in $(seq 60); do [ -r ${secretsEnv} ] && break; sleep 5; done
+    vars=$(${pkgs.gnused}/bin/sed -nE '/^(${lib.concatStringsSep "|" passEnv})=/p' ${secretsEnv})
     set -a
-    eval "$(${pkgs.gnugrep}/bin/grep -E '^(${lib.concatStringsSep "|" passEnv})=' ${secretsEnv})"
+    eval "$vars"
     set +a
+    for v in ${toString passEnv}; do
+      [ -n "''${!v:-}" ] || { echo "agent-runner: $v is missing from ${secretsEnv}" >&2; exit 1; }
+    done
     exec ${agentRunner}/bin/agent serve
   '';
 in
