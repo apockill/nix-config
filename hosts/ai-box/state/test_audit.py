@@ -343,7 +343,7 @@ def test_pattern_usage_sums_its_matches(tmp_path: Path) -> None:
 def test_a_git_path_git_cannot_read_fails(tmp_path: Path) -> None:
     write(tmp_path / "sites" / "main.py")
     declared = {tmp_path / "sites": Declaration(backup=Backup.GIT, why="t", repo="x")}
-    with pytest.raises(RuntimeError, match="git status in .*sites: fatal: not a git"):
+    with pytest.raises(RuntimeError, match=r"git status in .*sites: fatal: not a git"):
         audit.uncommitted_in_git_paths(declared)
 
 
