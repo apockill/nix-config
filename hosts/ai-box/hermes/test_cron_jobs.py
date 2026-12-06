@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-# Logs each verb; `create` adds the job, `resume` schedules it unless RESUME_IGNORED is set.
+# Logs each verb; `create` adds the job.
 FAKE_HERMES = """#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -20,15 +20,13 @@ jobs = home / "cron" / "jobs.json"
 data = json.loads(jobs.read_text()) if jobs.exists() else {"jobs": []}
 if verb == "create":
     data["jobs"].append({"id": "new", "name": sys.argv[4], "enabled": True, "state": "scheduled"})
-elif verb == "resume" and not os.environ.get("RESUME_IGNORED"):
-    data["jobs"][0].update(enabled=True, state="scheduled")
 jobs.write_text(json.dumps(data))
 """
 JOB = {"schedule": "every 5m", "prompt": "p", "deliver": "discord", "model": "m"}
 
 
-def declare(tmp: Path, jobs: str | None, **env: str) -> tuple[int, str, str]:
-    """Runs the script; its exit code, stderr and the verbs it called."""
+def declare(tmp: Path, jobs: str | None) -> tuple[int, str]:
+    """Runs the script; its exit code and the verbs it called."""
     (tmp / "cron").mkdir()
     if jobs is not None:
         (tmp / "cron" / "jobs.json").write_text(jobs)
@@ -40,7 +38,6 @@ def declare(tmp: Path, jobs: str | None, **env: str) -> tuple[int, str, str]:
         ["bash", str(Path(__file__).with_name("cron-jobs.sh"))],
         env={
             **os.environ,
-            **env,
             "PATH": f"{tmp}:{os.environ['PATH']}",
             "HERMES_HOME": str(tmp),
             "JOB": str(tmp / "job.json"),
@@ -50,7 +47,7 @@ def declare(tmp: Path, jobs: str | None, **env: str) -> tuple[int, str, str]:
         check=False,
     )
     calls = tmp / "calls"
-    return r.returncode, r.stderr, calls.read_text() if calls.exists() else ""
+    return r.returncode, calls.read_text() if calls.exists() else ""
 
 
 def existing(state: str, enabled: bool) -> str:
@@ -59,27 +56,20 @@ def existing(state: str, enabled: bool) -> str:
 
 
 def test_a_new_job_is_created(tmp_path: Path) -> None:
-    assert declare(tmp_path, None) == (0, "", "create ")
+    assert declare(tmp_path, None) == (0, "create ")
 
 
-def test_a_scheduled_job_is_edited_only(tmp_path: Path) -> None:
-    assert declare(tmp_path, existing("scheduled", True)) == (0, "", "edit ")
-
-
-def test_a_paused_job_is_resumed(tmp_path: Path) -> None:
-    assert declare(tmp_path, existing("paused", False)) == (0, "", "edit resume ")
-
-
-def test_a_job_left_paused_fails(tmp_path: Path) -> None:
-    code, err, _ = declare(tmp_path, existing("paused", False), RESUME_IGNORED="1")
-    assert code == 1
-    assert "arm-alert is not scheduled (enabled, state: false paused)" in err
+@pytest.mark.parametrize(("state", "enabled"), [("scheduled", True), ("paused", False)])
+def test_an_existing_job_is_edited_only(
+    tmp_path: Path, state: str, enabled: bool
+) -> None:
+    assert declare(tmp_path, existing(state, enabled)) == (0, "edit ")
 
 
 @pytest.mark.parametrize("text", ["{not json", '{"jobs": 3}'])
 def test_an_unreadable_jobs_file_fails_without_creating(
     tmp_path: Path, text: str
 ) -> None:
-    code, _, calls = declare(tmp_path, text)
+    code, calls = declare(tmp_path, text)
     assert code != 0
     assert calls == ""

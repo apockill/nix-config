@@ -7,8 +7,8 @@
 #   };
 #
 # The script is installed into HERMES_HOME/scripts (cron requires that), and a
-# oneshot (./cron-jobs.sh) creates the job or updates and resumes it, so jobs
-# live in nix-config instead of only in jobs.json.
+# oneshot (./cron-jobs.sh) creates the job or updates it in place (a pause
+# stays), so jobs live in nix-config instead of only in jobs.json.
 {
   config,
   lib,
