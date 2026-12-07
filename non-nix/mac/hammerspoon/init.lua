@@ -666,11 +666,58 @@ local lastSloppyCheckTime = 0
 local slideGuardUntil = 0
 local lastFocusedId = nil
 local lastFocusedFrame = nil
+local sloppySuppressUntil = {}
 local SLOPPY_THROTTLE = 1 / 60
 local SLOPPY_STALE_SEC = 0.25
 
 local function pointInFrame(pos, f)
     return f and pos.x >= f.x and pos.x <= f.x2 and pos.y >= f.y and pos.y <= f.y2
+end
+
+local function isWindowFocusable(win, now)
+    if not win then return false end
+    local id = win:id()
+    if not id then return false end
+    local suppressedUntil = sloppySuppressUntil[id]
+    if suppressedUntil then
+        if now < suppressedUntil then
+            return false
+        end
+        sloppySuppressUntil[id] = nil
+    end
+    if win:isMinimized() or not win:isVisible() then
+        return false
+    end
+    local app = win:application()
+    if app and app:isHidden() then
+        return false
+    end
+    return true
+end
+
+if PaperWM.window_filter then
+    PaperWM.window_filter:subscribe({
+        hs.window.filter.windowMinimized,
+        hs.window.filter.windowHidden,
+    }, function(win)
+        local id = win and win:id()
+        if not id then return end
+        sloppySuppressUntil[id] = hs.timer.secondsSinceEpoch() + 1.0
+        if lastFocusedId == id then
+            lastFocusedId = nil
+            lastFocusedFrame = nil
+        end
+    end)
+    PaperWM.window_filter:subscribe({
+        hs.window.filter.windowUnminimized,
+        hs.window.filter.windowUnhidden,
+        hs.window.filter.windowDestroyed,
+    }, function(win)
+        local id = win and win:id()
+        if id then
+            sloppySuppressUntil[id] = nil
+        end
+    end)
 end
 
 local function focusWindowUnderCursor()
@@ -739,7 +786,7 @@ local function focusWindowUnderCursor()
             local aw = col[activeRow]
             if aw then
                 local f = aw:frame()
-                if pointInFrame(pos, f) then
+                if pointInFrame(pos, f) and isWindowFocusable(aw, now) then
                     targetWin, targetFrame = aw, f
                     break
                 end
@@ -747,7 +794,7 @@ local function focusWindowUnderCursor()
         end
         for _, win in ipairs(col) do
             local f = win:frame()
-            if pointInFrame(pos, f) then
+            if pointInFrame(pos, f) and isWindowFocusable(win, now) then
                 targetWin, targetFrame = win, f
                 break
             end
