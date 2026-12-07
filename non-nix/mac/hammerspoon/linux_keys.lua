@@ -67,11 +67,13 @@ M.PAPERWM_HOTKEYS = {
     move_window_2       = { { "alt", "cmd" }, "2" },
     move_window_3       = { { "alt", "cmd" }, "3" },
     move_window_4       = { { "alt", "cmd" }, "4" },
-    -- Disabled in PaperWM so native Space switching (M.GLOBAL_HOTKEYS.space_1..4) owns Cmd+1..4.
+    move_window_5       = { { "alt", "cmd" }, "5" },
+    -- Disabled in PaperWM so native Space switching (M.GLOBAL_HOTKEYS.space_1..5) owns Cmd+1..5.
     switch_space_1      = false,
     switch_space_2      = false,
     switch_space_3      = false,
     switch_space_4      = false,
+    switch_space_5      = false,
 }
 
 M.GLOBAL_HOTKEYS = {
@@ -79,6 +81,7 @@ M.GLOBAL_HOTKEYS = {
     space_2          = { { "cmd" }, "2" },
     space_3          = { { "cmd" }, "3" },
     space_4          = { { "cmd" }, "4" },
+    space_5          = { { "cmd" }, "5" },
     launch_browser   = { { "cmd" }, "w" },
     launch_terminal  = { { "cmd" }, "t" },
     launch_finder    = { { "cmd" }, "e" },
@@ -938,6 +941,7 @@ function M.start()
         space_2          = function() switchToSpaceDirect(2) end,
         space_3          = function() switchToSpaceDirect(3) end,
         space_4          = function() switchToSpaceDirect(4) end,
+        space_5          = function() switchToSpaceDirect(5) end,
         launch_browser   = launchBrowser,
         launch_terminal  = launchTerminal,
         launch_finder    = launchFinder,
