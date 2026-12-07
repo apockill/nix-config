@@ -972,9 +972,9 @@ test("Secure Input invariant: bare Cmd+c and Cmd+v MUST remain unclaimed globall
 end)
 
 -- WHY: Mutating PaperWM.default_hotkeys breaks idempotent reloads; dropping
--- switch_space_1..4 (via `false`) ensures PaperWM's Mission-Control switcher
--- never competes with native direct Cmd+1..4 Space switching.
-test("buildPaperWMHotkeys: returns a new table (never mutates defaults) and clears switch_space_1..4", function()
+-- switch_space_1..5 (via `false`) ensures PaperWM's Mission-Control switcher
+-- never competes with native direct Cmd+1..5 Space switching.
+test("buildPaperWMHotkeys: returns a new table (never mutates defaults) and clears switch_space_1..5", function()
     local defaults = makeMockPaperWMDefaults()
 
     -- Snapshot original defaults so we can prove zero mutation
@@ -1003,7 +1003,7 @@ test("buildPaperWMHotkeys: returns a new table (never mutates defaults) and clea
     end
     assertEqual(afterCount, origCount, "buildPaperWMHotkeys added or removed keys on defaultHotkeys")
 
-    for i = 1, 4 do
+    for i = 1, 5 do
         local action = "switch_space_" .. tostring(i)
         assertNil(
             merged[action],
@@ -1071,6 +1071,7 @@ test("Keymap intent: core Linux-ergonomic PaperWM and global hotkeys match user 
         move_window_2       = "alt+cmd+2",
         move_window_3       = "alt+cmd+3",
         move_window_4       = "alt+cmd+4",
+        move_window_5       = "alt+cmd+5",
     }
 
     for action, expectedCombo in pairs(expectedPaperWM) do
@@ -1091,6 +1092,7 @@ test("Keymap intent: core Linux-ergonomic PaperWM and global hotkeys match user 
         space_2          = "cmd+2",
         space_3          = "cmd+3",
         space_4          = "cmd+4",
+        space_5          = "cmd+5",
         launch_browser   = "cmd+w",
         launch_terminal  = "cmd+t",
         launch_finder    = "cmd+e",

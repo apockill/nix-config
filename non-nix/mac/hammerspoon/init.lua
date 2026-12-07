@@ -437,8 +437,10 @@ PaperWM.scroll_window = LinuxKeys.PAPERWM_SETTINGS.scroll_window
 PaperWM.scroll_gain   = LinuxKeys.PAPERWM_SETTINGS.scroll_gain
 PaperWM.lift_window   = LinuxKeys.PAPERWM_SETTINGS.lift_window
 
--- Ensure at least 4 user Spaces exist on the primary display (matches Linux 4-workspace setup)
-local function ensureFourSpaces()
+-- Ensure at least 5 user Spaces exist on the primary display (matches Linux 5-workspace setup)
+local WORKSPACE_COUNT = 5
+
+local function ensureWorkspaces(targetCount)
     pcall(function()
         local scr = hs.screen.mainScreen()
         if not scr then return end
@@ -452,9 +454,9 @@ local function ensureFourSpaces()
             end
             return n
         end
-        for _ = 1, 4 do
+        for _ = 1, targetCount do
             local cur = countUserSpaces()
-            if cur >= 4 then break end
+            if cur >= targetCount then break end
             local ok = hs.spaces.addSpaceToScreen(scr, false)
             if not ok then break end
             hs.timer.usleep(250000)
@@ -463,7 +465,7 @@ local function ensureFourSpaces()
     end)
 end
 
-ensureFourSpaces()
+ensureWorkspaces(WORKSPACE_COUNT)
 
 PaperWM.window_filter:setAppFilter("Hammerspoon", { rejectTitles = "^DesktopLiveWallpaper$" })
 -- Patch PaperWM Mission Control thumbnail title matcher (used as fallback) so
@@ -480,9 +482,9 @@ if PaperWM.space and PaperWM.space.MissionControl and PaperWM.space.MissionContr
     end
 end
 
--- Fast zero-Mission-Control Option+Cmd+1..4 window mover:
+-- Fast zero-Mission-Control Option+Cmd+1..5 window mover:
 -- Grabs a verified safe point on the window's titlebar (leftMouseDown + 2px nudge),
--- triggers native macOS "Switch to Desktop 1..4" (Ctrl+Option+1..4) so macOS carries
+-- triggers native macOS "Switch to Desktop 1..5" (Ctrl+Option+1..5) so macOS carries
 -- the held window directly to the target Space in one smooth slide (~300ms, no
 -- Mission Control overview flash), releases, and re-tiles on the destination Space.
 -- Falls back automatically to PaperWM's Mission Control drag if the grab is declined.
@@ -532,8 +534,8 @@ PaperWM.space.moveWindowToSpace = function(index)
     if fastSpaceMoveActive or (PaperWM.space.MissionControl and PaperWM.space.MissionControl.moving) then
         return
     end
-    -- Only Spaces 1..4 have native Ctrl+Option+1..4 symbolichotkeys bound
-    if type(index) ~= "number" or index < 1 or index > 4 then
+    -- Only Spaces 1..WORKSPACE_COUNT have native Ctrl+Option+1..N symbolichotkeys bound
+    if type(index) ~= "number" or index < 1 or index > WORKSPACE_COUNT then
         return origMoveWindowToSpace(index)
     end
 
@@ -658,19 +660,20 @@ DesktopWallpaper = dofile(hs.configdir .. "/desktop_live.lua"):start()
 -- still moving instead of waiting for the mouse to stop) using PaperWM's cached
 -- windowList instead of slow hs.window.orderedWindows(). Preserves safety around
 -- floating dialogs/popups, 1px off-screen slivers, drags, and modifier chords.
-local sloppyCheckPending = false
+local sloppyTimer = nil
+local sloppyScheduledAt = 0
 local lastSloppyCheckTime = 0
 local slideGuardUntil = 0
 local lastFocusedId = nil
 local lastFocusedFrame = nil
 local SLOPPY_THROTTLE = 1 / 60
+local SLOPPY_STALE_SEC = 0.25
 
 local function pointInFrame(pos, f)
     return f and pos.x >= f.x and pos.x <= f.x2 and pos.y >= f.y and pos.y <= f.y2
 end
 
 local function focusWindowUnderCursor()
-    sloppyCheckPending = false
     local now = hs.timer.secondsSinceEpoch()
     lastSloppyCheckTime = now
     if now < slideGuardUntil then return end
@@ -774,15 +777,26 @@ local function focusWindowUnderCursor()
 end
 
 SloppyFocusWatcher = hs.eventtap.new({ hs.eventtap.event.types.mouseMoved }, function()
-    if sloppyCheckPending then return false end
     local now = hs.timer.secondsSinceEpoch()
-    local elapsed = now - lastSloppyCheckTime
-    sloppyCheckPending = true
-    if elapsed >= SLOPPY_THROTTLE then
-        hs.timer.doAfter(0, focusWindowUnderCursor)
-    else
-        hs.timer.doAfter(SLOPPY_THROTTLE - elapsed, focusWindowUnderCursor)
+    -- Hold the timer in a strong module-level reference and self-heal if a
+    -- scheduled timer is ever dropped or delayed across sleep/display changes.
+    if sloppyTimer and sloppyTimer:running() and (now - sloppyScheduledAt) < SLOPPY_STALE_SEC then
+        return false
     end
+    if sloppyTimer then
+        sloppyTimer:stop()
+        sloppyTimer = nil
+    end
+    local elapsed = now - lastSloppyCheckTime
+    local delay = (elapsed >= SLOPPY_THROTTLE) and 0 or math.max(0, SLOPPY_THROTTLE - elapsed)
+    sloppyScheduledAt = now
+    sloppyTimer = hs.timer.doAfter(delay, function()
+        sloppyTimer = nil
+        local ok, err = pcall(focusWindowUnderCursor)
+        if not ok then
+            hs.printf("SloppyFocusWatcher error: %s", tostring(err))
+        end
+    end)
     return false
 end):start()
 
@@ -918,6 +932,11 @@ local pendingRefreshOnUnlock = false
 local function ensureRuntimeHealthy()
     lastFocusedId = nil
     lastFocusedFrame = nil
+    if sloppyTimer then
+        sloppyTimer:stop()
+        sloppyTimer = nil
+    end
+    sloppyScheduledAt = 0
     if SloppyFocusWatcher and not SloppyFocusWatcher:isEnabled() then
         SloppyFocusWatcher:start()
     end
