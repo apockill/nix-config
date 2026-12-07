@@ -587,15 +587,32 @@ local function toggleMissionControlExpanded()
 end
 
 local function launchBrowser()
-    hs.task.new("/usr/bin/open", nil, { "-na", "Google Chrome", "--args", "--new-window" }):start()
+    local chrome = hs.application.get("com.google.Chrome")
+    if chrome and chrome:selectMenuItem({ "File", "New Window" }) then
+        chrome:activate()
+    else
+        hs.task.new("/usr/bin/open", nil, { "-a", "Google Chrome" }):start()
+    end
 end
 
 local function launchTerminal()
-    hs.task.new("/usr/bin/open", nil, { "-na", "Terminal" }):start()
+    if hs.application.get("com.apple.Terminal") then
+        hs.task.new("/usr/bin/osascript", nil, {
+            "-e", 'tell application "Terminal" to do script ""',
+            "-e", 'tell application "Terminal" to activate',
+        }):start()
+    else
+        hs.task.new("/usr/bin/open", nil, { "-a", "Terminal" }):start()
+    end
 end
 
 local function launchFinder()
-    hs.task.new("/usr/bin/open", nil, { os.getenv("HOME") or "/" }):start()
+    local finder = hs.application.get("com.apple.finder")
+    if finder and finder:selectMenuItem({ "File", "New Finder Window" }) then
+        finder:activate()
+    else
+        hs.task.new("/usr/bin/open", nil, { os.getenv("HOME") or "/" }):start()
+    end
 end
 
 local function launchActivityMonitor()
