@@ -61,9 +61,9 @@ let
     system=$(${config.nix.package}/bin/nix build --refresh --no-link --print-out-paths \
       github:apockill/nix-config#nixosConfigurations.ai-box.config.system.build.toplevel)
     if "$system/bin/switch-to-configuration" check; then
-      exec ${nixos-rebuild} switch --store-path "$system"
+      exec ${nixos-rebuild} switch --no-reexec --store-path "$system"
     fi
-    ${nixos-rebuild} boot --store-path "$system"
+    ${nixos-rebuild} boot --no-reexec --store-path "$system"
     echo ">>> STAGED_REBOOT_REQUIRED: System staged to bootloader. Ask user before rebooting. <<<"
   '';
 
