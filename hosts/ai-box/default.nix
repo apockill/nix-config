@@ -72,14 +72,14 @@
   # cores = 0) mean 12 jobs that may each use all 12 cores; one from-source C++
   # build (ninja -j12, 1-3.5 GB per compiler) filled RAM and swap. One job on
   # 4 cores caps a build at about 14 GB. The idle disk class lets any other
-  # process take the disk first. CPU: batch at nice 5 keeps builds below the
-  # services without starving them (idle starved ai-box-apps' tests, which run
-  # as Nix checks). A nice on the `nix build` client doesn't reach the daemon.
+  # process take the disk first. CPU: the normal class at nice 5 keeps builds below
+  # the services without starving them; idle and batch both failed ai-box-apps'
+  # timing tests (Nix checks). A nice on the `nix build` client doesn't reach the daemon.
   nix.settings = {
     max-jobs = 1;
     cores = 4;
   };
-  nix.daemonCPUSchedPolicy = "batch";
+  nix.daemonCPUSchedPolicy = "other";
   systemd.services.nix-daemon.serviceConfig.Nice = 5;
   nix.daemonIOSchedClass = "idle";
 
