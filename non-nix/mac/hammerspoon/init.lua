@@ -288,7 +288,14 @@ PaperWM.events.mouseHandler = function(self)
         return windowUnderPointFast(self, event:location())
     end
 
+    local EventSourceUserData = hs.eventtap.event.properties.eventSourceUserData
+
     return function(event)
+        if LinuxKeys and LinuxKeys.CTRL_CLICK_REWRITE_TAG
+            and event:getProperty(EventSourceUserData) == LinuxKeys.CTRL_CLICK_REWRITE_TAG
+        then
+            return false
+        end
         local delete_event = false
         local et = event:getType()
         if et == LeftMouseDown then

@@ -245,6 +245,10 @@ function M.routeKeyEvent(keyName, flags, bundleID)
     return nil
 end
 
+-- Tag stamped onto eventSourceUserData when Ctrl+left-click is rewritten in
+-- place to Cmd+left-click so PaperWM's Cmd+drag watcher ignores it.
+M.CTRL_CLICK_REWRITE_TAG = 0x4C4B43
+
 --- Pure mouse-click routing function.
 --- Maps pure Ctrl + left-click -> Cmd + left-click in non-terminal GUI apps
 --- (e.g. open link in new tab in browsers) while leaving terminals and multi-mod
@@ -830,14 +834,18 @@ function M.start()
     end):start()
     syncModalForApp(hs.application.frontmostApplication())
 
-    -- 2. Mouse eventtap: pure Ctrl+left-click -> PID-direct Cmd+left-click,
+    -- 2. Mouse eventtap: pure Ctrl+left-click -> in-place Cmd+left-click
+    --    (mutating the live CGEvent so WindowServer preserves hit-testing,
+    --    windowNumber, and AppKit/Chromium bookmark & link handling, while
+    --    stamping CTRL_CLICK_REWRITE_TAG so PaperWM's Cmd+drag ignores it),
     --    pure Ctrl+scroll -> PID-direct Cmd+= / Cmd+- zoom in GUI apps,
     --    plus cancel solo Left-Cmd tap on any mouse/scroll input.
     --    Fast-path: only queries app/window when flags.ctrl is actually held,
     --    adding ~0.001ms overhead on normal clicks, scrolling, and Cmd+drag!
-    local ScrollDeltaAxis1   = hs.eventtap.event.properties.scrollWheelEventDeltaAxis1
-    local ScrollPointAxis1   = hs.eventtap.event.properties.scrollWheelEventPointDeltaAxis1
-    local ScrollIsContinuous = hs.eventtap.event.properties.scrollWheelEventIsContinuous
+    local ScrollDeltaAxis1    = hs.eventtap.event.properties.scrollWheelEventDeltaAxis1
+    local ScrollPointAxis1    = hs.eventtap.event.properties.scrollWheelEventPointDeltaAxis1
+    local ScrollIsContinuous  = hs.eventtap.event.properties.scrollWheelEventIsContinuous
+    local EventSourceUserData = hs.eventtap.event.properties.eventSourceUserData
     local lastZoomTime = 0
     local continuousZoomAcc = 0
 
@@ -860,21 +868,22 @@ function M.start()
                 local app = appUnderPoint(pt)
                 local bid = app and app:bundleID() or nil
                 local routed = M.routeMouseClick(flags, bid)
-                if routed and app then
+                if routed then
                     runtime.swallowedCtrlClick = true
-                    local outFlags = modsListToFlags(routed.mods)
-                    local down = hs.eventtap.event.newMouseEvent(hs.eventtap.event.types.leftMouseDown, pt, routed.mods)
-                    down:setFlags(outFlags)
-                    down:post(app)
-                    local up = hs.eventtap.event.newMouseEvent(hs.eventtap.event.types.leftMouseUp, pt, routed.mods)
-                    up:setFlags(outFlags)
-                    up:post(app)
-                    return true
+                    ev:setFlags(modsListToFlags(routed.mods))
+                    ev:setProperty(EventSourceUserData, M.CTRL_CLICK_REWRITE_TAG)
+                    return false
                 end
             end
+        elseif et == hs.eventtap.event.types.leftMouseDragged and runtime.swallowedCtrlClick then
+            ev:setFlags({ cmd = true })
+            ev:setProperty(EventSourceUserData, M.CTRL_CLICK_REWRITE_TAG)
+            return false
         elseif et == hs.eventtap.event.types.leftMouseUp and runtime.swallowedCtrlClick then
             runtime.swallowedCtrlClick = false
-            return true
+            ev:setFlags({ cmd = true })
+            ev:setProperty(EventSourceUserData, M.CTRL_CLICK_REWRITE_TAG)
+            return false
         elseif et == hs.eventtap.event.types.scrollWheel then
             local flags = ev:getFlags()
             if flags.ctrl and not flags.cmd and not flags.alt and not flags.shift and not flags.fn then
