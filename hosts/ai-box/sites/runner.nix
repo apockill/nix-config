@@ -63,6 +63,8 @@ in
       ExecStart = "/var/lib/hermes/sites/tools/runner/run serve";
       StateDirectory = "apps-health";
       StateDirectoryMode = "0755";
+      # Per-instance disposable cache root (/var/cache/sites-cache, wiped on boot; exports CACHE_DIRECTORY).
+      CacheDirectory = "sites-cache";
       # /run/sites: each instance's runtime directory and socket; Caddy reads it. Preserved
       # across restarts of the unit (a crash, a switch): it holds each instance's .runner.failed
       # marker, which keeps a failed instance failed until re-armed (LAUNCH-15), and its app.log.
