@@ -288,7 +288,14 @@ PaperWM.events.mouseHandler = function(self)
         return windowUnderPointFast(self, event:location())
     end
 
+    local EventSourceUserData = hs.eventtap.event.properties.eventSourceUserData
+
     return function(event)
+        if LinuxKeys and LinuxKeys.CTRL_CLICK_REWRITE_TAG
+            and event:getProperty(EventSourceUserData) == LinuxKeys.CTRL_CLICK_REWRITE_TAG
+        then
+            return false
+        end
         local delete_event = false
         local et = event:getType()
         if et == LeftMouseDown then
@@ -437,8 +444,10 @@ PaperWM.scroll_window = LinuxKeys.PAPERWM_SETTINGS.scroll_window
 PaperWM.scroll_gain   = LinuxKeys.PAPERWM_SETTINGS.scroll_gain
 PaperWM.lift_window   = LinuxKeys.PAPERWM_SETTINGS.lift_window
 
--- Ensure at least 4 user Spaces exist on the primary display (matches Linux 4-workspace setup)
-local function ensureFourSpaces()
+-- Ensure at least 5 user Spaces exist on the primary display (matches Linux 5-workspace setup)
+local WORKSPACE_COUNT = 5
+
+local function ensureWorkspaces(targetCount)
     pcall(function()
         local scr = hs.screen.mainScreen()
         if not scr then return end
@@ -452,9 +461,9 @@ local function ensureFourSpaces()
             end
             return n
         end
-        for _ = 1, 4 do
+        for _ = 1, targetCount do
             local cur = countUserSpaces()
-            if cur >= 4 then break end
+            if cur >= targetCount then break end
             local ok = hs.spaces.addSpaceToScreen(scr, false)
             if not ok then break end
             hs.timer.usleep(250000)
@@ -463,7 +472,7 @@ local function ensureFourSpaces()
     end)
 end
 
-ensureFourSpaces()
+ensureWorkspaces(WORKSPACE_COUNT)
 
 PaperWM.window_filter:setAppFilter("Hammerspoon", { rejectTitles = "^DesktopLiveWallpaper$" })
 -- Patch PaperWM Mission Control thumbnail title matcher (used as fallback) so
@@ -480,9 +489,9 @@ if PaperWM.space and PaperWM.space.MissionControl and PaperWM.space.MissionContr
     end
 end
 
--- Fast zero-Mission-Control Option+Cmd+1..4 window mover:
+-- Fast zero-Mission-Control Option+Cmd+1..5 window mover:
 -- Grabs a verified safe point on the window's titlebar (leftMouseDown + 2px nudge),
--- triggers native macOS "Switch to Desktop 1..4" (Ctrl+Option+1..4) so macOS carries
+-- triggers native macOS "Switch to Desktop 1..5" (Ctrl+Option+1..5) so macOS carries
 -- the held window directly to the target Space in one smooth slide (~300ms, no
 -- Mission Control overview flash), releases, and re-tiles on the destination Space.
 -- Falls back automatically to PaperWM's Mission Control drag if the grab is declined.
@@ -532,8 +541,8 @@ PaperWM.space.moveWindowToSpace = function(index)
     if fastSpaceMoveActive or (PaperWM.space.MissionControl and PaperWM.space.MissionControl.moving) then
         return
     end
-    -- Only Spaces 1..4 have native Ctrl+Option+1..4 symbolichotkeys bound
-    if type(index) ~= "number" or index < 1 or index > 4 then
+    -- Only Spaces 1..WORKSPACE_COUNT have native Ctrl+Option+1..N symbolichotkeys bound
+    if type(index) ~= "number" or index < 1 or index > WORKSPACE_COUNT then
         return origMoveWindowToSpace(index)
     end
 
@@ -658,19 +667,67 @@ DesktopWallpaper = dofile(hs.configdir .. "/desktop_live.lua"):start()
 -- still moving instead of waiting for the mouse to stop) using PaperWM's cached
 -- windowList instead of slow hs.window.orderedWindows(). Preserves safety around
 -- floating dialogs/popups, 1px off-screen slivers, drags, and modifier chords.
-local sloppyCheckPending = false
+local sloppyTimer = nil
+local sloppyScheduledAt = 0
 local lastSloppyCheckTime = 0
 local slideGuardUntil = 0
 local lastFocusedId = nil
 local lastFocusedFrame = nil
+local sloppySuppressUntil = {}
 local SLOPPY_THROTTLE = 1 / 60
+local SLOPPY_STALE_SEC = 0.25
 
 local function pointInFrame(pos, f)
     return f and pos.x >= f.x and pos.x <= f.x2 and pos.y >= f.y and pos.y <= f.y2
 end
 
+local function isWindowFocusable(win, now)
+    if not win then return false end
+    local id = win:id()
+    if not id then return false end
+    local suppressedUntil = sloppySuppressUntil[id]
+    if suppressedUntil then
+        if now < suppressedUntil then
+            return false
+        end
+        sloppySuppressUntil[id] = nil
+    end
+    if win:isMinimized() or not win:isVisible() then
+        return false
+    end
+    local app = win:application()
+    if app and app:isHidden() then
+        return false
+    end
+    return true
+end
+
+if PaperWM.window_filter then
+    PaperWM.window_filter:subscribe({
+        hs.window.filter.windowMinimized,
+        hs.window.filter.windowHidden,
+    }, function(win)
+        local id = win and win:id()
+        if not id then return end
+        sloppySuppressUntil[id] = hs.timer.secondsSinceEpoch() + 1.0
+        if lastFocusedId == id then
+            lastFocusedId = nil
+            lastFocusedFrame = nil
+        end
+    end)
+    PaperWM.window_filter:subscribe({
+        hs.window.filter.windowUnminimized,
+        hs.window.filter.windowUnhidden,
+        hs.window.filter.windowDestroyed,
+    }, function(win)
+        local id = win and win:id()
+        if id then
+            sloppySuppressUntil[id] = nil
+        end
+    end)
+end
+
 local function focusWindowUnderCursor()
-    sloppyCheckPending = false
     local now = hs.timer.secondsSinceEpoch()
     lastSloppyCheckTime = now
     if now < slideGuardUntil then return end
@@ -736,7 +793,7 @@ local function focusWindowUnderCursor()
             local aw = col[activeRow]
             if aw then
                 local f = aw:frame()
-                if pointInFrame(pos, f) then
+                if pointInFrame(pos, f) and isWindowFocusable(aw, now) then
                     targetWin, targetFrame = aw, f
                     break
                 end
@@ -744,7 +801,7 @@ local function focusWindowUnderCursor()
         end
         for _, win in ipairs(col) do
             local f = win:frame()
-            if pointInFrame(pos, f) then
+            if pointInFrame(pos, f) and isWindowFocusable(win, now) then
                 targetWin, targetFrame = win, f
                 break
             end
@@ -774,15 +831,26 @@ local function focusWindowUnderCursor()
 end
 
 SloppyFocusWatcher = hs.eventtap.new({ hs.eventtap.event.types.mouseMoved }, function()
-    if sloppyCheckPending then return false end
     local now = hs.timer.secondsSinceEpoch()
-    local elapsed = now - lastSloppyCheckTime
-    sloppyCheckPending = true
-    if elapsed >= SLOPPY_THROTTLE then
-        hs.timer.doAfter(0, focusWindowUnderCursor)
-    else
-        hs.timer.doAfter(SLOPPY_THROTTLE - elapsed, focusWindowUnderCursor)
+    -- Hold the timer in a strong module-level reference and self-heal if a
+    -- scheduled timer is ever dropped or delayed across sleep/display changes.
+    if sloppyTimer and sloppyTimer:running() and (now - sloppyScheduledAt) < SLOPPY_STALE_SEC then
+        return false
     end
+    if sloppyTimer then
+        sloppyTimer:stop()
+        sloppyTimer = nil
+    end
+    local elapsed = now - lastSloppyCheckTime
+    local delay = (elapsed >= SLOPPY_THROTTLE) and 0 or math.max(0, SLOPPY_THROTTLE - elapsed)
+    sloppyScheduledAt = now
+    sloppyTimer = hs.timer.doAfter(delay, function()
+        sloppyTimer = nil
+        local ok, err = pcall(focusWindowUnderCursor)
+        if not ok then
+            hs.printf("SloppyFocusWatcher error: %s", tostring(err))
+        end
+    end)
     return false
 end):start()
 
@@ -907,6 +975,158 @@ do
     end):start()
 end
 
+-- Right-click + drag on a PaperWM-tiled window acts like PaperWM lift_window
+-- (Option+Shift+Cmd+drag): lifts the window out of the ribbon, carries it 1:1
+-- with the cursor at 120Hz via AXPosition, and drops it back into the ribbon
+-- at the new position on release.
+-- Normal right-click taps (<16px movement) replay immediately on mouseUp so
+-- context menus still open; modifier + right-click and clicks outside tiled
+-- windows (Dock, menu bar, popovers) pass through natively.
+local RIGHT_DRAG_THRESHOLD = 16
+local RIGHT_REPLAY_TAG = 0x505752
+local rightPending = false
+local rightStart, rightLiftWin, rightLiftAx, rightLiftPos = nil, nil, nil, nil
+local rightAppliedX, rightAppliedY, rightLatestX, rightLatestY = nil, nil, nil, nil
+local rightLiftTimer, rightIdleTicks = nil, 0
+
+local function stopRightLiftTimer()
+    if rightLiftTimer then
+        rightLiftTimer:stop()
+        rightLiftTimer = nil
+    end
+    rightIdleTicks = 0
+end
+
+local function flushRightLift()
+    if rightLiftWin and rightLatestX and rightAppliedX then
+        local dx = rightLatestX - rightAppliedX
+        local dy = rightLatestY - rightAppliedY
+        if dx ~= 0 or dy ~= 0 then
+            rightAppliedX, rightAppliedY = rightLatestX, rightLatestY
+            rightLiftPos.x = rightLiftPos.x + dx
+            rightLiftPos.y = rightLiftPos.y + dy
+            if rightLiftAx then
+                rightLiftAx:setAttributeValue("AXPosition", rightLiftPos)
+            else
+                rightLiftWin:setTopLeft(rightLiftPos.x, rightLiftPos.y)
+            end
+            return true
+        end
+    end
+    return false
+end
+
+local function ensureRightLiftTimer()
+    if rightLiftTimer then return end
+    rightIdleTicks = 0
+    flushRightLift()
+    rightLiftTimer = hs.timer.doEvery(DRAG_INTERVAL, function()
+        if flushRightLift() then
+            rightIdleTicks = 0
+        else
+            rightIdleTicks = rightIdleTicks + 1
+            if rightIdleTicks >= 3 then
+                stopRightLiftTimer()
+            end
+        end
+    end)
+end
+
+do
+    local ET = hs.eventtap.event.types
+    local EP = hs.eventtap.event.properties
+
+    local function resetRightLift()
+        stopRightLiftTimer()
+        rightPending = false
+        rightStart = nil
+        rightLiftWin, rightLiftAx, rightLiftPos = nil, nil, nil
+        rightAppliedX, rightAppliedY, rightLatestX, rightLatestY = nil, nil, nil, nil
+    end
+
+    RightDragWatcher = hs.eventtap.new({
+        ET.rightMouseDown,
+        ET.rightMouseDragged,
+        ET.rightMouseUp,
+    }, function(ev)
+        if ev:getProperty(EP.eventSourceUserData) == RIGHT_REPLAY_TAG then
+            return false
+        end
+
+        local et = ev:getType()
+        if et == ET.rightMouseDown then
+            if not ev:getFlags():containExactly({}) then
+                return false
+            end
+            local focused = hs.window.focusedWindow()
+            if focused and (not focused:isStandard() or focused:subrole() ~= "AXStandardWindow") then
+                return false
+            end
+            local loc = ev:location()
+            local win = windowUnderPointFast(PaperWM, loc)
+            if not win then
+                return false
+            end
+            rightPending = true
+            rightStart = loc
+            rightLiftWin = nil
+            return true
+        elseif et == ET.rightMouseDragged then
+            if rightLiftWin then
+                local loc = ev:location()
+                rightLatestX, rightLatestY = loc.x, loc.y
+                ensureRightLiftTimer()
+                return true
+            elseif rightPending and rightStart then
+                local loc = ev:location()
+                local dx = loc.x - rightStart.x
+                local dy = loc.y - rightStart.y
+                if (dx * dx + dy * dy) >= (RIGHT_DRAG_THRESHOLD * RIGHT_DRAG_THRESHOLD) then
+                    rightPending = false
+                    local win = windowUnderPointFast(PaperWM, rightStart)
+                    if win then
+                        stopRightLiftTimer()
+                        local f = win:frame()
+                        rightLiftWin = win
+                        rightLiftAx = hs.axuielement.windowElement(win)
+                        rightLiftPos = { x = f.x, y = f.y }
+                        rightAppliedX, rightAppliedY = rightStart.x, rightStart.y
+                        rightLatestX, rightLatestY = loc.x, loc.y
+                        PaperWM.floating.toggleFloating(rightLiftWin)
+                        ensureRightLiftTimer()
+                    end
+                end
+                return true
+            end
+        elseif et == ET.rightMouseUp then
+            if rightLiftWin then
+                stopRightLiftTimer()
+                flushRightLift()
+                local win = rightLiftWin
+                resetRightLift()
+                PaperWM.floating.toggleFloating(win)
+                slideGuardUntil = hs.timer.secondsSinceEpoch() + (hs.window.animationDuration or 0.2) + 0.05
+                return true
+            elseif rightPending and rightStart then
+                local downPt = rightStart
+                local upPt = ev:location()
+                resetRightLift()
+                -- Replay clean right-click tap so context menus open normally
+                hs.timer.doAfter(0, function()
+                    local down = hs.eventtap.event.newMouseEvent(ET.rightMouseDown, downPt)
+                    down:setProperty(EP.eventSourceUserData, RIGHT_REPLAY_TAG)
+                    down:post()
+                    local up = hs.eventtap.event.newMouseEvent(ET.rightMouseUp, upPt)
+                    up:setProperty(EP.eventSourceUserData, RIGHT_REPLAY_TAG)
+                    up:post()
+                end)
+                return true
+            end
+        end
+        return false
+    end):start()
+end
+
 -- Keep PaperWM and eventtaps healthy across monitor plug/unplug and sleep/unlock.
 -- Avoids nuclear PaperWM:stop()/start() while locked (which caused hs.window.filter
 -- registration failures against loginwindow) and re-enables any CGEventTaps macOS
@@ -918,11 +1138,19 @@ local pendingRefreshOnUnlock = false
 local function ensureRuntimeHealthy()
     lastFocusedId = nil
     lastFocusedFrame = nil
+    if sloppyTimer then
+        sloppyTimer:stop()
+        sloppyTimer = nil
+    end
+    sloppyScheduledAt = 0
     if SloppyFocusWatcher and not SloppyFocusWatcher:isEnabled() then
         SloppyFocusWatcher:start()
     end
     if MiddleDragWatcher and not MiddleDragWatcher:isEnabled() then
         MiddleDragWatcher:start()
+    end
+    if RightDragWatcher and not RightDragWatcher:isEnabled() then
+        RightDragWatcher:start()
     end
     if PaperWM.events and PaperWM.events.mouse_watcher and not PaperWM.events.mouse_watcher:isEnabled() then
         PaperWM.events.mouse_watcher:start()

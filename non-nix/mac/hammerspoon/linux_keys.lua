@@ -67,11 +67,13 @@ M.PAPERWM_HOTKEYS = {
     move_window_2       = { { "alt", "cmd" }, "2" },
     move_window_3       = { { "alt", "cmd" }, "3" },
     move_window_4       = { { "alt", "cmd" }, "4" },
-    -- Disabled in PaperWM so native Space switching (M.GLOBAL_HOTKEYS.space_1..4) owns Cmd+1..4.
+    move_window_5       = { { "alt", "cmd" }, "5" },
+    -- Disabled in PaperWM so native Space switching (M.GLOBAL_HOTKEYS.space_1..5) owns Cmd+1..5.
     switch_space_1      = false,
     switch_space_2      = false,
     switch_space_3      = false,
     switch_space_4      = false,
+    switch_space_5      = false,
 }
 
 M.GLOBAL_HOTKEYS = {
@@ -79,6 +81,7 @@ M.GLOBAL_HOTKEYS = {
     space_2          = { { "cmd" }, "2" },
     space_3          = { { "cmd" }, "3" },
     space_4          = { { "cmd" }, "4" },
+    space_5          = { { "cmd" }, "5" },
     launch_browser   = { { "cmd" }, "w" },
     launch_terminal  = { { "cmd" }, "t" },
     launch_finder    = { { "cmd" }, "e" },
@@ -241,6 +244,10 @@ function M.routeKeyEvent(keyName, flags, bundleID)
 
     return nil
 end
+
+-- Tag stamped onto eventSourceUserData when Ctrl+left-click is rewritten in
+-- place to Cmd+left-click so PaperWM's Cmd+drag watcher ignores it.
+M.CTRL_CLICK_REWRITE_TAG = 0x4C4B43
 
 --- Pure mouse-click routing function.
 --- Maps pure Ctrl + left-click -> Cmd + left-click in non-terminal GUI apps
@@ -587,15 +594,32 @@ local function toggleMissionControlExpanded()
 end
 
 local function launchBrowser()
-    hs.task.new("/usr/bin/open", nil, { "-na", "Google Chrome", "--args", "--new-window" }):start()
+    local chrome = hs.application.get("com.google.Chrome")
+    if chrome and chrome:selectMenuItem({ "File", "New Window" }) then
+        chrome:activate()
+    else
+        hs.task.new("/usr/bin/open", nil, { "-a", "Google Chrome" }):start()
+    end
 end
 
 local function launchTerminal()
-    hs.task.new("/usr/bin/open", nil, { "-na", "Terminal" }):start()
+    if hs.application.get("com.apple.Terminal") then
+        hs.task.new("/usr/bin/osascript", nil, {
+            "-e", 'tell application "Terminal" to do script ""',
+            "-e", 'tell application "Terminal" to activate',
+        }):start()
+    else
+        hs.task.new("/usr/bin/open", nil, { "-a", "Terminal" }):start()
+    end
 end
 
 local function launchFinder()
-    hs.task.new("/usr/bin/open", nil, { os.getenv("HOME") or "/" }):start()
+    local finder = hs.application.get("com.apple.finder")
+    if finder and finder:selectMenuItem({ "File", "New Finder Window" }) then
+        finder:activate()
+    else
+        hs.task.new("/usr/bin/open", nil, { os.getenv("HOME") or "/" }):start()
+    end
 end
 
 local function launchActivityMonitor()
@@ -810,14 +834,18 @@ function M.start()
     end):start()
     syncModalForApp(hs.application.frontmostApplication())
 
-    -- 2. Mouse eventtap: pure Ctrl+left-click -> PID-direct Cmd+left-click,
+    -- 2. Mouse eventtap: pure Ctrl+left-click -> in-place Cmd+left-click
+    --    (mutating the live CGEvent so WindowServer preserves hit-testing,
+    --    windowNumber, and AppKit/Chromium bookmark & link handling, while
+    --    stamping CTRL_CLICK_REWRITE_TAG so PaperWM's Cmd+drag ignores it),
     --    pure Ctrl+scroll -> PID-direct Cmd+= / Cmd+- zoom in GUI apps,
     --    plus cancel solo Left-Cmd tap on any mouse/scroll input.
     --    Fast-path: only queries app/window when flags.ctrl is actually held,
     --    adding ~0.001ms overhead on normal clicks, scrolling, and Cmd+drag!
-    local ScrollDeltaAxis1   = hs.eventtap.event.properties.scrollWheelEventDeltaAxis1
-    local ScrollPointAxis1   = hs.eventtap.event.properties.scrollWheelEventPointDeltaAxis1
-    local ScrollIsContinuous = hs.eventtap.event.properties.scrollWheelEventIsContinuous
+    local ScrollDeltaAxis1    = hs.eventtap.event.properties.scrollWheelEventDeltaAxis1
+    local ScrollPointAxis1    = hs.eventtap.event.properties.scrollWheelEventPointDeltaAxis1
+    local ScrollIsContinuous  = hs.eventtap.event.properties.scrollWheelEventIsContinuous
+    local EventSourceUserData = hs.eventtap.event.properties.eventSourceUserData
     local lastZoomTime = 0
     local continuousZoomAcc = 0
 
@@ -840,21 +868,22 @@ function M.start()
                 local app = appUnderPoint(pt)
                 local bid = app and app:bundleID() or nil
                 local routed = M.routeMouseClick(flags, bid)
-                if routed and app then
+                if routed then
                     runtime.swallowedCtrlClick = true
-                    local outFlags = modsListToFlags(routed.mods)
-                    local down = hs.eventtap.event.newMouseEvent(hs.eventtap.event.types.leftMouseDown, pt, routed.mods)
-                    down:setFlags(outFlags)
-                    down:post(app)
-                    local up = hs.eventtap.event.newMouseEvent(hs.eventtap.event.types.leftMouseUp, pt, routed.mods)
-                    up:setFlags(outFlags)
-                    up:post(app)
-                    return true
+                    ev:setFlags(modsListToFlags(routed.mods))
+                    ev:setProperty(EventSourceUserData, M.CTRL_CLICK_REWRITE_TAG)
+                    return false
                 end
             end
+        elseif et == hs.eventtap.event.types.leftMouseDragged and runtime.swallowedCtrlClick then
+            ev:setFlags({ cmd = true })
+            ev:setProperty(EventSourceUserData, M.CTRL_CLICK_REWRITE_TAG)
+            return false
         elseif et == hs.eventtap.event.types.leftMouseUp and runtime.swallowedCtrlClick then
             runtime.swallowedCtrlClick = false
-            return true
+            ev:setFlags({ cmd = true })
+            ev:setProperty(EventSourceUserData, M.CTRL_CLICK_REWRITE_TAG)
+            return false
         elseif et == hs.eventtap.event.types.scrollWheel then
             local flags = ev:getFlags()
             if flags.ctrl and not flags.cmd and not flags.alt and not flags.shift and not flags.fn then
@@ -921,6 +950,7 @@ function M.start()
         space_2          = function() switchToSpaceDirect(2) end,
         space_3          = function() switchToSpaceDirect(3) end,
         space_4          = function() switchToSpaceDirect(4) end,
+        space_5          = function() switchToSpaceDirect(5) end,
         launch_browser   = launchBrowser,
         launch_terminal  = launchTerminal,
         launch_finder    = launchFinder,

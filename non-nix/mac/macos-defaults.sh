@@ -19,13 +19,14 @@ defaults write com.apple.spaces spans-displays -bool false
 for _hk_id in 79 80 81 82; do
   defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add "$_hk_id" '<dict><key>enabled</key><false/><key>value</key><dict><key>parameters</key><array><integer>65535</integer><integer>65535</integer><integer>0</integer></array><key>type</key><string>standard</string></dict></dict>'
 done
-# Bind native "Switch to Desktop 1..4" (symbolichotkeys 118..121) to Ctrl+Option+1..4
-# (flags 262144 + 524288 = 786432) so Hammerspoon Cmd+1..4 relays directly to native
+# Bind native "Switch to Desktop 1..5" (symbolichotkeys 118..122) to Ctrl+Option+1..5
+# (flags 262144 + 524288 = 786432) so Hammerspoon Cmd+1..5 relays directly to native
 # Space slides without opening Mission Control.
 defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 118 '<dict><key>enabled</key><true/><key>value</key><dict><key>parameters</key><array><integer>49</integer><integer>18</integer><integer>786432</integer></array><key>type</key><string>standard</string></dict></dict>'
 defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 119 '<dict><key>enabled</key><true/><key>value</key><dict><key>parameters</key><array><integer>50</integer><integer>19</integer><integer>786432</integer></array><key>type</key><string>standard</string></dict></dict>'
 defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 120 '<dict><key>enabled</key><true/><key>value</key><dict><key>parameters</key><array><integer>51</integer><integer>20</integer><integer>786432</integer></array><key>type</key><string>standard</string></dict></dict>'
 defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 121 '<dict><key>enabled</key><true/><key>value</key><dict><key>parameters</key><array><integer>52</integer><integer>21</integer><integer>786432</integer></array><key>type</key><string>standard</string></dict></dict>'
+defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 122 '<dict><key>enabled</key><true/><key>value</key><dict><key>parameters</key><array><integer>53</integer><integer>23</integer><integer>786432</integer></array><key>type</key><string>standard</string></dict></dict>'
 
 # Disable macOS native drag-to-edge / Option-drag window snapping (fights PaperWM)
 defaults write com.apple.WindowManager EnableTilingByEdgeDrag -bool false

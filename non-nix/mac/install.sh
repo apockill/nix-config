@@ -27,11 +27,19 @@ ln -sfn "$SCRIPT_DIR/wallpaper/desktop_live.lua" "$HOME/.hammerspoon/desktop_liv
 echo "Applying macOS defaults..."
 sh "$SCRIPT_DIR/macos-defaults.sh"
 
+add_login_item() {
+  _item_name="$1"
+  _item_path="$2"
+  osascript -e "tell application \"System Events\" to if not (exists login item \"$_item_name\") then make login item at end with properties {path:\"$_item_path\", hidden:true}" >/dev/null 2>&1 || true
+}
+
 echo "Launching Hammerspoon..."
+add_login_item "Hammerspoon" "/Applications/Hammerspoon.app"
 open /Applications/Hammerspoon.app
 
 if [ -d /Applications/UnnaturalScrollWheels.app ]; then
   echo "Launching UnnaturalScrollWheels..."
+  add_login_item "UnnaturalScrollWheels" "/Applications/UnnaturalScrollWheels.app"
   open -g /Applications/UnnaturalScrollWheels.app
 fi
 
