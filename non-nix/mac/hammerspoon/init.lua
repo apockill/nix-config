@@ -975,6 +975,158 @@ do
     end):start()
 end
 
+-- Right-click + drag on a PaperWM-tiled window acts like PaperWM lift_window
+-- (Option+Shift+Cmd+drag): lifts the window out of the ribbon, carries it 1:1
+-- with the cursor at 120Hz via AXPosition, and drops it back into the ribbon
+-- at the new position on release.
+-- Normal right-click taps (<16px movement) replay immediately on mouseUp so
+-- context menus still open; modifier + right-click and clicks outside tiled
+-- windows (Dock, menu bar, popovers) pass through natively.
+local RIGHT_DRAG_THRESHOLD = 16
+local RIGHT_REPLAY_TAG = 0x505752
+local rightPending = false
+local rightStart, rightLiftWin, rightLiftAx, rightLiftPos = nil, nil, nil, nil
+local rightAppliedX, rightAppliedY, rightLatestX, rightLatestY = nil, nil, nil, nil
+local rightLiftTimer, rightIdleTicks = nil, 0
+
+local function stopRightLiftTimer()
+    if rightLiftTimer then
+        rightLiftTimer:stop()
+        rightLiftTimer = nil
+    end
+    rightIdleTicks = 0
+end
+
+local function flushRightLift()
+    if rightLiftWin and rightLatestX and rightAppliedX then
+        local dx = rightLatestX - rightAppliedX
+        local dy = rightLatestY - rightAppliedY
+        if dx ~= 0 or dy ~= 0 then
+            rightAppliedX, rightAppliedY = rightLatestX, rightLatestY
+            rightLiftPos.x = rightLiftPos.x + dx
+            rightLiftPos.y = rightLiftPos.y + dy
+            if rightLiftAx then
+                rightLiftAx:setAttributeValue("AXPosition", rightLiftPos)
+            else
+                rightLiftWin:setTopLeft(rightLiftPos.x, rightLiftPos.y)
+            end
+            return true
+        end
+    end
+    return false
+end
+
+local function ensureRightLiftTimer()
+    if rightLiftTimer then return end
+    rightIdleTicks = 0
+    flushRightLift()
+    rightLiftTimer = hs.timer.doEvery(DRAG_INTERVAL, function()
+        if flushRightLift() then
+            rightIdleTicks = 0
+        else
+            rightIdleTicks = rightIdleTicks + 1
+            if rightIdleTicks >= 3 then
+                stopRightLiftTimer()
+            end
+        end
+    end)
+end
+
+do
+    local ET = hs.eventtap.event.types
+    local EP = hs.eventtap.event.properties
+
+    local function resetRightLift()
+        stopRightLiftTimer()
+        rightPending = false
+        rightStart = nil
+        rightLiftWin, rightLiftAx, rightLiftPos = nil, nil, nil
+        rightAppliedX, rightAppliedY, rightLatestX, rightLatestY = nil, nil, nil, nil
+    end
+
+    RightDragWatcher = hs.eventtap.new({
+        ET.rightMouseDown,
+        ET.rightMouseDragged,
+        ET.rightMouseUp,
+    }, function(ev)
+        if ev:getProperty(EP.eventSourceUserData) == RIGHT_REPLAY_TAG then
+            return false
+        end
+
+        local et = ev:getType()
+        if et == ET.rightMouseDown then
+            if not ev:getFlags():containExactly({}) then
+                return false
+            end
+            local focused = hs.window.focusedWindow()
+            if focused and (not focused:isStandard() or focused:subrole() ~= "AXStandardWindow") then
+                return false
+            end
+            local loc = ev:location()
+            local win = windowUnderPointFast(PaperWM, loc)
+            if not win then
+                return false
+            end
+            rightPending = true
+            rightStart = loc
+            rightLiftWin = nil
+            return true
+        elseif et == ET.rightMouseDragged then
+            if rightLiftWin then
+                local loc = ev:location()
+                rightLatestX, rightLatestY = loc.x, loc.y
+                ensureRightLiftTimer()
+                return true
+            elseif rightPending and rightStart then
+                local loc = ev:location()
+                local dx = loc.x - rightStart.x
+                local dy = loc.y - rightStart.y
+                if (dx * dx + dy * dy) >= (RIGHT_DRAG_THRESHOLD * RIGHT_DRAG_THRESHOLD) then
+                    rightPending = false
+                    local win = windowUnderPointFast(PaperWM, rightStart)
+                    if win then
+                        stopRightLiftTimer()
+                        local f = win:frame()
+                        rightLiftWin = win
+                        rightLiftAx = hs.axuielement.windowElement(win)
+                        rightLiftPos = { x = f.x, y = f.y }
+                        rightAppliedX, rightAppliedY = rightStart.x, rightStart.y
+                        rightLatestX, rightLatestY = loc.x, loc.y
+                        PaperWM.floating.toggleFloating(rightLiftWin)
+                        ensureRightLiftTimer()
+                    end
+                end
+                return true
+            end
+        elseif et == ET.rightMouseUp then
+            if rightLiftWin then
+                stopRightLiftTimer()
+                flushRightLift()
+                local win = rightLiftWin
+                resetRightLift()
+                PaperWM.floating.toggleFloating(win)
+                slideGuardUntil = hs.timer.secondsSinceEpoch() + (hs.window.animationDuration or 0.2) + 0.05
+                return true
+            elseif rightPending and rightStart then
+                local downPt = rightStart
+                local upPt = ev:location()
+                resetRightLift()
+                -- Replay clean right-click tap so context menus open normally
+                hs.timer.doAfter(0, function()
+                    local down = hs.eventtap.event.newMouseEvent(ET.rightMouseDown, downPt)
+                    down:setProperty(EP.eventSourceUserData, RIGHT_REPLAY_TAG)
+                    down:post()
+                    local up = hs.eventtap.event.newMouseEvent(ET.rightMouseUp, upPt)
+                    up:setProperty(EP.eventSourceUserData, RIGHT_REPLAY_TAG)
+                    up:post()
+                end)
+                return true
+            end
+        end
+        return false
+    end):start()
+end
+
 -- Keep PaperWM and eventtaps healthy across monitor plug/unplug and sleep/unlock.
 -- Avoids nuclear PaperWM:stop()/start() while locked (which caused hs.window.filter
 -- registration failures against loginwindow) and re-enables any CGEventTaps macOS
@@ -996,6 +1148,9 @@ local function ensureRuntimeHealthy()
     end
     if MiddleDragWatcher and not MiddleDragWatcher:isEnabled() then
         MiddleDragWatcher:start()
+    end
+    if RightDragWatcher and not RightDragWatcher:isEnabled() then
+        RightDragWatcher:start()
     end
     if PaperWM.events and PaperWM.events.mouse_watcher and not PaperWM.events.mouse_watcher:isEnabled() then
         PaperWM.events.mouse_watcher:start()
