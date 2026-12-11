@@ -1,9 +1,6 @@
-"""Cron gate for desk-idle (see ./default.nix): is anything on the desk awake?
-
-Prints `ASLEEP` when the arm's motors, the desk light and the projector are all off, so the agent
-never runs. Otherwise prints `AWAKE <hour> <what is on>`: the hour changes the output each tick,
-so Hermes's monitor mode runs the agent every hour while something stays on.
-"""
+"""Cron gate for desk-idle (./default.nix): `ASLEEP` when nothing is on, so no model runs, else
+`AWAKE <hour> <what is on>` (the hour makes the agent run once an hour). The printer's chamber
+light counts only between prints."""
 
 import json
 import os
@@ -36,6 +33,15 @@ class Switch(TypedDict, total=False):
     state: SwitchState
 
 
+class Printer(TypedDict, total=False):
+    connected: bool
+    state: str | None
+    light_on: bool
+
+
+PRINT_BUSY = {"RUNNING", "PREPARE", "SLICING", "PAUSE"}
+
+
 def box_out(*args: str) -> str | None:
     """`box <args> --json`'s output, or None if it fails."""
     try:
@@ -60,10 +66,14 @@ try:
     )
 except ValueError:
     state = switches = None
+try:
+    printer: Printer | None = json.loads(box_out("lab-printer", "status") or "null")
+except ValueError:
+    printer = None
 on = []
-if state is None or switches is None:
+if state is None or switches is None or printer is None:
     on.append("unreadable")  # can't tell: let the agent look
-else:
+if state is not None and switches is not None:
     if state.get("state", {}).get("power") == 1:
         on.append("arm-motors")
     on += [
@@ -71,4 +81,11 @@ else:
         for s in switches
         if s.get("state", {}).get("on")
     ]
+if (
+    printer is not None
+    and printer.get("connected")
+    and printer.get("light_on")
+    and printer.get("state") not in PRINT_BUSY
+):
+    on.append("Chamber-light")
 print(f"AWAKE {time.strftime('%Y-%m-%dT%H')} {' '.join(on)}" if on else "ASLEEP")
