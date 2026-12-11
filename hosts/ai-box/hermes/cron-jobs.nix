@@ -10,10 +10,6 @@
 # The script is installed into HERMES_HOME/scripts (cron requires that), and a
 # oneshot (./cron-jobs.sh) creates the job or updates it in place (a pause
 # stays), so jobs live in nix-config instead of only in jobs.json.
-#
-# Hermes's "Cronjob Response: <name> (job_id: ...) ----" wrapper is off
-# (cron.wrap_response, ./default.nix); every prompt ends with `formatting`
-# instead (Alex, 12-11): a `-# <emoji> <name>` subtext line, a bold headline, bullets.
 {
   config,
   lib,
