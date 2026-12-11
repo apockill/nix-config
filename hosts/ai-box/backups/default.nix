@@ -214,6 +214,7 @@ in
   };
 
   aiBox.hermesCron.backups = {
+    emoji = "🛟";
     schedule = "every 6h";
     monitorScript = ./monitor.py;
     prompt = ''

@@ -4,6 +4,7 @@
 # while in use); the job has terminal and vision (Alex's OK), set on the job.
 {
   aiBox.hermesCron.desk-idle = {
+    emoji = "💤";
     schedule = "30 * * * *";
     monitorScript = ./monitor.py;
     prompt = ''
@@ -12,8 +13,8 @@
 
       Answer with exactly one of these; any other word is posted to Alex:
       - [SILENT] if you switch nothing off.
-      - one line, e.g. `desk-idle: switched off Projector, Chamber-light`, with any error and
-        nothing else.
+      - what you switched off (headline e.g. `Switched off Projector, Chamber-light`), with
+        any error and nothing else.
 
       In use (when in doubt, it is):
       - desk (arm-motors, Desk-light, Projector): a lab instance (lab-motion, lab-arm,

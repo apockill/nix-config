@@ -7,6 +7,7 @@
 # are set on the job.
 {
   aiBox.hermesCron.usage-alert = {
+    emoji = "📈";
     # The gate costs a statvfs and two small reads, so ticking often is free; the model runs only
     # on a change. Every 5 minutes catches memory pressure while it builds, and a disk filling
     # as fast as the 11-14 recorder (about 6 GB an hour) would take hours to get from 95% to 100%.

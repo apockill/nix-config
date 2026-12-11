@@ -8,6 +8,7 @@
 # no web; its toolsets are set on the job.
 {
   aiBox.hermesCron.board-keeper = {
+    emoji = "🗂️";
     schedule = "every 30m";
     monitorScript = ./monitor.py;
     prompt = ''

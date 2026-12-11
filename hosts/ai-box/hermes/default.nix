@@ -198,6 +198,9 @@ in
         # Gemini 3.8 Flash under antigravity (the local Gemma twice switched the projector off
         # mid-session). aiBox.hermesCron jobs pin this same model, so `hermes cron list` shows
         # what each one runs.
+        # No "Cronjob Response: <name> (job_id: ...)" wrapper: each job writes its own
+        # `-# <emoji> <name>` header (./cron-jobs.nix; Alex, 12-11: "kind of ugly").
+        wrap_response = false;
       }
       // activeProvider.cron;
 
