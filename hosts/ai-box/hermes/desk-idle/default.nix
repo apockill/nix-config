@@ -44,8 +44,10 @@
       - lab-printer is running a goal or holds a lease (`box lab-printer health --json`)
       - someone is watching its camera
         (`curl -s http://127.0.0.1:8070/api/v1/printers/1/camera/status`: `active` is true)
-      - an agent job worked with the printer (printing, slicing, a plate check) in the last 60
-        minutes (`agent list`, `agent peek <job> 40`)
+      - an agent job used the printer in the last 60 minutes: ran lab-printer calls that act on
+        it (queue, start, pause, set-light, set-temperature ...) or looked through its camera
+        (lab-cam-printer) (`agent list`, `agent peek <job> 40`). A job writing or testing code,
+        even the lab apps' code, or only reading the printer's status, isn't using it.
       - the overhead photo above shows a person, a hand or a human arm (they may be at the
         printer)
       When in doubt, it is in use.
