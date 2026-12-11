@@ -5,9 +5,10 @@ light are all off, so the agent never runs. Otherwise prints `AWAKE <hour> <what
 changes the output each tick, so Hermes's monitor mode runs the agent every hour while something
 stays on.
 
-The chamber light is listed only while the printer isn't busy with a print: the printer switches
-it on for every print (its camera's spaghetti detection needs it) and leaves it on afterwards, and
-a print is plainly a use, so no model runs for it. A printer that is off or that Bambuddy can't
+The chamber light is listed only while the printer isn't busy with a print: a print is plainly a
+use, so no model runs for it. Bambu's firmware switches the light on at a print's start (its
+camera's spaghetti detection needs it; Bambu's forum and support, not yet seen on this X2D) and
+often leaves it on afterwards. A printer that is off or that Bambuddy can't
 reach has no light to switch; lab-printer itself unreadable is `unreadable`, like the rest.
 """
 
