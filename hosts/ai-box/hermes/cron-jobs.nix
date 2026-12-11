@@ -4,6 +4,7 @@
 #     schedule = "every 5m";
 #     monitorScript = ./monitor.py;  # cheap source; its output must be stable
 #     prompt = "...";                # run by the cron model only when output changes
+#     emoji = "💤";                  # tags the job's Discord posts
 #   };
 #
 # The script is installed into HERMES_HOME/scripts (cron requires that), and a
@@ -19,6 +20,13 @@ let
   hermes = config.services.hermes-agent;
   jobs = config.aiBox.hermesCron;
   scriptName = name: "${name}-monitor.py";
+  formatting = name: job: ''
+
+    Format a message for Alex for Discord: first the line `-# ${job.emoji} ${name}`, then a
+    bold one-line headline (`**...**`), then any details as short `- ` bullets. Put each link
+    on its own line inside angle brackets (`<https://...>`) so Discord doesn't unfurl it. No
+    other headings, no sign-off. [SILENT] is still the whole answer, with no header.
+  '';
 in
 {
   options.aiBox.hermesCron = lib.mkOption {
@@ -30,6 +38,11 @@ in
           schedule = lib.mkOption { type = lib.types.str; };
           monitorScript = lib.mkOption { type = lib.types.path; };
           prompt = lib.mkOption { type = lib.types.str; };
+          emoji = lib.mkOption {
+            type = lib.types.str;
+            default = "🤖";
+            description = "Leads the job's Discord posts (`-# <emoji> <name>`).";
+          };
           deliver = lib.mkOption {
             type = lib.types.str;
             default = "discord";
@@ -74,9 +87,9 @@ in
           JOB = pkgs.writeText "hermes-cron-${name}.json" (
             builtins.toJSON {
               inherit name;
+              prompt = job.prompt + formatting name job;
               inherit (job)
                 schedule
-                prompt
                 deliver
                 model
                 provider

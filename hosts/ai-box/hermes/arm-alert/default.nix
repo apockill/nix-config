@@ -6,6 +6,7 @@
 # when that changes, and only words the message: it has the default cron toolsets, no terminal.
 {
   aiBox.hermesCron.arm-alert = {
+    emoji = "🦾";
     # The gate is four small calls to lab-arm, so ticking often is free; STUCK needs the arm
     # still for 5 minutes, so Alex hears within about 7.
     schedule = "every 2m";

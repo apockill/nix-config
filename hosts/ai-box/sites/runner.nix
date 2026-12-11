@@ -84,6 +84,7 @@ in
   };
 
   aiBox.hermesCron.apps-health = {
+    emoji = "🩺";
     schedule = "every 5m";
     monitorScript = ./monitor.py;
     prompt = cronPrompt;

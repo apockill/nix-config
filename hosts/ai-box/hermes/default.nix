@@ -198,6 +198,7 @@ in
         # Gemini 3.8 Flash under antigravity (the local Gemma twice switched the projector off
         # mid-session). aiBox.hermesCron jobs pin this same model, so `hermes cron list` shows
         # what each one runs.
+        wrap_response = false;
       }
       // activeProvider.cron;
 

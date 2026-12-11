@@ -189,6 +189,7 @@ in
     };
 
     aiBox.hermesCron.state-audit = {
+      emoji = "💾";
       schedule = "every 30m";
       monitorScript = ./monitor.py;
       prompt = ''
