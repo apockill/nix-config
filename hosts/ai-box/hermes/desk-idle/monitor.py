@@ -1,16 +1,6 @@
-"""Cron gate for desk-idle (see ./default.nix): is anything on the desk awake?
-
-Prints `ASLEEP` when the arm's motors, the desk light, the projector and the printer's chamber
-light are all off, so the agent never runs. Otherwise prints `AWAKE <hour> <what is on>`: the hour
-changes the output each tick, so Hermes's monitor mode runs the agent every hour while something
-stays on.
-
-The chamber light is listed only while the printer isn't busy with a print: a print is plainly a
-use, so no model runs for it. Bambu's firmware switches the light on at a print's start (its
-camera's spaghetti detection needs it; Bambu's forum and support, not yet seen on this X2D) and
-often leaves it on afterwards. A printer that is off or that Bambuddy can't
-reach has no light to switch; lab-printer itself unreadable is `unreadable`, like the rest.
-"""
+"""Cron gate for desk-idle (./default.nix): `ASLEEP` when nothing is on, so no model runs, else
+`AWAKE <hour> <what is on>` (the hour makes the agent run once an hour). The printer's chamber
+light counts only between prints."""
 
 import json
 import os
@@ -49,7 +39,6 @@ class Printer(TypedDict, total=False):
     light_on: bool
 
 
-# The printer's states that are a print in progress (lab-printer's PRINTING, and paused).
 PRINT_BUSY = {"RUNNING", "PREPARE", "SLICING", "PAUSE"}
 
 
