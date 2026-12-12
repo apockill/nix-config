@@ -246,7 +246,6 @@ class Api:
         )
 
 
-# pyrefly: ignore[explicit-any]  # Starlette's Request: its state type is bound by Any
 Handler = Callable[[Request], Coroutine[object, None, Response]]
 
 
@@ -267,12 +266,10 @@ def guarded(admit: Callable[[Mapping[str, object]], None]) -> type[APIRoute]:
 
     class Guarded(APIRoute):
         @override
-        # pyrefly: ignore[explicit-any]  # Starlette's Request: its state type is bound by Any
         def get_route_handler(self) -> Handler:
             handler = super().get_route_handler()
             reads_body = self.body_field is not None
 
-            # pyrefly: ignore[explicit-any]  # Starlette's Request: its state type is bound by Any
             async def run(request: Request) -> Response:
                 try:
                     admit(request.scope)
@@ -295,7 +292,6 @@ def guarded(admit: Callable[[Mapping[str, object]], None]) -> type[APIRoute]:
     return Guarded
 
 
-# pyrefly: ignore[explicit-any]  # Starlette's Request: its state type is bound by Any
 async def as_json(request: Request) -> Request:
     """The request, its body a JSON object (an empty body `{}`) and said to be one whatever its
     Content-Type: FastAPI would read only application/json and answer bad JSON its own way.

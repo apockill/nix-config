@@ -103,7 +103,11 @@ def test_trust_folder_fails_if_the_folder_never_stays_trusted(
 ) -> None:
     conf = tmp_path / ".claude.json"
     conf.write_text("{}")
-    monkeypatch.setattr(vendors, "write_private", lambda path, text: None)
+
+    def write_nothing(path: Path, text: str) -> None:
+        pass
+
+    monkeypatch.setattr(vendors, "write_private", write_nothing)
     with pytest.raises(
         ValueError, match=r"/w doesn't stay trusted in .*: something rewrites"
     ):

@@ -20,7 +20,7 @@ import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import override
+from typing import cast, override
 
 import uvicorn
 from uvicorn._types import (
@@ -99,7 +99,8 @@ class PeerProtocol(H11Protocol):
     @override
     def connection_made(self, transport: asyncio.Transport) -> None:
         super().connection_made(transport)
-        app: ASGI3Application = self.app
+        # uvicorn types its loaded app as a union of its middleware classes; each is an ASGI3 app.
+        app = cast(ASGI3Application, self.app)
         pid = peer_pid(transport)
 
         async def with_peer(
