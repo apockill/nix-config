@@ -1,12 +1,11 @@
-# Dynamic reverse proxy and static site server for ai-box, with zero rebuilds or reloads.
+# Dynamic reverse proxy for ai-box, with zero rebuilds or reloads.
 #
 #   <address>.alexthiele.io   a running instance: /run/sites/<address>/app.sock, the socket the
 #                             apps runner gives it (ai-box-apps DR-41)
 #   <address>.../_bus/        the bus gateway, same-origin on every instance's address (D13)
-#   <app>.alexthiele.io       a static app: the files of /var/lib/hermes/sites/apps/<app>
 #   alexthiele.io             the portal instance
 #
-# A backend app whose instance isn't running answers 502, never its files.
+# An address with no running instance answers 502.
 { ... }:
 let
   sites = "/var/lib/hermes/sites";
@@ -34,18 +33,8 @@ in
           handle @instance {
             reverse_proxy unix/${run}/{labels.2}/app.sock
           }
-          @backendDown {
-            file {
-              root ${sites}/apps/{labels.2}
-              try_files start.sh
-            }
-          }
-          handle @backendDown {
-            respond "{labels.2} isn't running" 502
-          }
           handle {
-            root * ${sites}/apps/{labels.2}
-            file_server
+            respond "{labels.2} isn't running" 502
           }
         }
 
