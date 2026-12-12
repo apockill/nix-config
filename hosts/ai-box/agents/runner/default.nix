@@ -70,9 +70,10 @@ let
       ];
     };
     build-system = [ py.setuptools ];
-    # The ACP Python SDK (agentclientprotocol/python-sdk) and the API's web stack, from nixpkgs.
+    # The ACP Python SDK (agentclientprotocol/python-sdk, pinned in ./acp-sdk.nix) and the API's web
+    # stack, from nixpkgs.
     dependencies = [
-      py.agent-client-protocol
+      (import ./acp-sdk.nix py)
       py.pydantic
       py.fastapi
       py.starlette

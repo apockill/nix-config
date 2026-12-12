@@ -15,7 +15,7 @@ let
   # runner's, discord-tool's and pytest's, for the tests.
   python = python3.withPackages (ps: [
     ps.pytest
-    ps.agent-client-protocol
+    (import ./hosts/ai-box/agents/runner/acp-sdk.nix ps)
     ps.pydantic
     ps.fastapi
     ps.starlette
