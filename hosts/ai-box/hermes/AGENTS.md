@@ -186,7 +186,6 @@ it.
   - **Backend apps:** Caddy proxies to the running instance's socket,
     `/run/sites/<address>/app.sock`. Instances are declared in the sites repo's
     `namespaces/` (its `AGENTS.md` and `box ns --help` say how).
-  - **Static apps:** Caddy serves the files in `/var/lib/hermes/sites/apps/<app>/`.
 - **Service Token:** Vault item `Cloudflare Access` holds `CF_ACCESS_CLIENT_ID`
   and `CF_ACCESS_CLIENT_SECRET`. When making automated HTTP requests or checks
   against `*.alexthiele.io`, include these headers:
