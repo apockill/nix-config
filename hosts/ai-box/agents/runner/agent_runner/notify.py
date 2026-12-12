@@ -54,7 +54,8 @@ class Notifier:
                 proc.kill()
                 await proc.wait()
                 raise
-        except (OSError, TimeoutError) as e:
+        # A command that can't start, or the timeout above (TimeoutError is an OSError).
+        except OSError as e:
             return Outcome(False, repr(e))
         if proc.returncode:
             tail = err.decode(errors="replace").strip()[-500:]

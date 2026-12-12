@@ -17,9 +17,9 @@
   # Resolving .local names is set up for every host in modules/nixos/common
   services.avahi = {
     openFirewall = true;
-    publish = {
-      enable = true;
-      addresses = true;
+    settings.publish = {
+      disable-publishing = false;
+      publish-addresses = true;
     };
   };
 }

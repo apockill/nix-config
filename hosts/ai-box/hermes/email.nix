@@ -55,6 +55,9 @@ in
       realName = "Ailex (Alex's assistant)";
       flavor = "gmail.com";
       passwordCommand = "op read ${appPassword}";
+      # himalaya 2 doesn't negotiate a SASL mechanism; Gmail offers PLAIN on both.
+      imap.authentication = "plain";
+      smtp.authentication = "plain";
       himalaya.enable = true;
     };
   };
