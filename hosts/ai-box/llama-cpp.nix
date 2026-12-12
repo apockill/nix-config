@@ -36,32 +36,25 @@ in
   services.llama-cpp = {
     enable = true;
     package = unstable.llama-cpp.override { cudaSupport = true; };
-    host = "127.0.0.1";
-    port = 8080;
-    extraFlags = [
-      "-hf"
-      "unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q4_K_M"
-      "-c"
-      "262144"
-      "-ctk"
-      "q8_0"
-      "-ctv"
-      "q8_0"
-      "-ngl"
-      "999"
-      "-fa"
-      "on"
+    # Each setting is passed as `--<name> <value>`.
+    settings = {
+      host = "127.0.0.1";
+      port = 8080;
+      hf-repo = "unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q4_K_M";
+      ctx-size = 262144;
+      cache-type-k = "q8_0";
+      cache-type-v = "q8_0";
+      n-gpu-layers = 999;
+      flash-attn = "on";
       # A small host-RAM prompt cache. The default (8192 MiB) fills within an hour of every
       # start and then holds ~8 GB of RAM for good (RSS ~23 -> ~31.5 GB), which the box's test
       # runs need. The prompts here are short (p50 ~380, max ~7k tokens), so a cache hit saves
       # a second or two at most. Not 0: without a cache, a slot that takes a new prompt keeps
       # the old one and restores a context checkpoint to reuse the ~13 tokens of chat template,
       # on nearly every request, which was slower.
-      "--cache-ram"
-      "1024"
-      "--alias"
-      "gemma-4-26b-a4b"
-    ];
+      cache-ram = 1024;
+      alias = "gemma-4-26b-a4b";
+    };
   };
 
   systemd.services.llama-cpp.serviceConfig = {
