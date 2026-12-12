@@ -24,6 +24,9 @@
   services.avahi = {
     enable = true;
     nssmdns4 = true;
+    # NixOS 26.11 writes this only when services.avahi.wideArea is on, and avahi's own default is
+    # on (CVE-2024-52615); 26.05 wrote it off.
+    settings.wide-area.enable-wide-area = false;
   };
   nixpkgs.config.allowUnfree = true;
 
