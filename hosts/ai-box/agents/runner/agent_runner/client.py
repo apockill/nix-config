@@ -123,7 +123,8 @@ class Client:
             raise self.unreachable(e) from e
         except httpx.HTTPError as e:
             raise ClientError(f"the runner's event stream broke off: {e}") from e
-        except (ValueError, ValidationError) as e:
+        # Bad JSON, or an event that doesn't fit (pydantic's ValidationError is a ValueError).
+        except ValueError as e:
             raise ClientError(f"the runner sent an odd event: {e}") from e
 
     # The calls (api_types.py)
