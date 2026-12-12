@@ -22,9 +22,13 @@ let
 
   # `box`: the CLI for the apps. It builds each app's commands from its
   # /openapi.json over app.sock. The code lives in the apps repo (stdlib
-  # only), so it updates with the apps rather than with a switch.
+  # only), so it updates with the apps rather than with a switch. It runs the
+  # box.py of the repository it acts on, $BOX_SITES (a change's working tree)
+  # or the live checkout, so a change to box works in its own tree before it
+  # merges; whatever box runs that needs packages (Copier, ruff, conformity,
+  # the apps runner) it runs in that repository's own environment.
   boxWrapper = pkgs.writeShellScriptBin "box" ''
-    exec ${pkgs.python3}/bin/python3 ${sites}/tools/box/box.py "$@"
+    exec ${pkgs.python3}/bin/python3 "''${BOX_SITES:-${sites}}/tools/box/box.py" "$@"
   '';
 in
 {
