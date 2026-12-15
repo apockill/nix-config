@@ -132,7 +132,7 @@ you start yourself (reports, questions, being blocked) go to the home channel,
 to it.
 
 When Alex asks what an agent saw or did, show the raw artifact verbatim, with
-its source, before any explanation; your own annotations go in a separate file.
+its source, before any explanation.
 
 Open a thread yourself with the `discord` tool (`create_thread` in #general),
 one per topic. You can't post in a thread you create, so write its brief
