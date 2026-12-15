@@ -854,9 +854,47 @@ SloppyFocusWatcher = hs.eventtap.new({ hs.eventtap.event.types.mouseMoved }, fun
     return false
 end):start()
 
--- Middle-click + drag anywhere on a window slides the PaperWM ribbon 1:1
--- without needing Cmd. Uses an 8px drag threshold so normal middle-click taps
--- (<8px movement) replay immediately to close Chrome tabs or open links.
+-- Bare middle-drag (slide) and right-drag (lift) work anywhere on a PaperWM
+-- window by default, except for windows matching TITLEBAR_ONLY_DRAG_RULES
+-- (e.g. 3D viewers / CAD tools that need native middle/right-drag orbiting),
+-- where bare drags are restricted to the top titlebar/tab-bar strip (~44px).
+-- Optional machine-local rules can be placed in ~/.hammerspoon/local_drag_rules.lua
+-- returning a list of { bundleID = ..., titleContains = ... } tables.
+local TITLEBAR_DRAG_HEIGHT = 44
+local titlebarOnlyDragRules = {}
+for _, rule in ipairs(LinuxKeys.TITLEBAR_ONLY_DRAG_RULES or {}) do
+    table.insert(titlebarOnlyDragRules, rule)
+end
+do
+    local localRulesPath = hs.configdir .. "/local_drag_rules.lua"
+    local ok, extra = pcall(dofile, localRulesPath)
+    if ok and type(extra) == "table" then
+        for _, rule in ipairs(extra) do
+            table.insert(titlebarOnlyDragRules, rule)
+        end
+    end
+end
+
+local function isPointInWindowTitlebar(pt, win, frameMap)
+    if not win then return false end
+    local f = (frameMap and frameMap[win:id()]) or win:frame()
+    return f ~= nil and pt.y >= f.y and pt.y <= (f.y + TITLEBAR_DRAG_HEIGHT)
+end
+
+local function canStartBareWindowDrag(pt, win, frameMap)
+    if not win then return false end
+    local app = win:application()
+    local bid = app and app:bundleID() or nil
+    local title = win:title() or ""
+    if LinuxKeys.isTitlebarOnlyDragWindow(bid, title, titlebarOnlyDragRules) then
+        return isPointInWindowTitlebar(pt, win, frameMap)
+    end
+    return true
+end
+
+-- Middle-click + drag slides the PaperWM ribbon 1:1 without needing Cmd
+-- (anywhere on normal windows; top 44px titlebar on titlebar-only windows).
+-- Uses an 8px drag threshold so normal middle-click taps (<8px) replay cleanly.
 local MIDDLE_DRAG_THRESHOLD = 8
 local MIDDLE_REPLAY_TAG = 0x50574D
 local midPending, midStart, midCoro = false, nil, nil
@@ -918,8 +956,13 @@ do
             if not ev:getFlags():containExactly({}) then
                 return false
             end
+            local loc = ev:location()
+            local win, _, _, _, frameMap = windowUnderPointFast(PaperWM, loc)
+            if not canStartBareWindowDrag(loc, win, frameMap) then
+                return false
+            end
             midPending = true
-            midStart = ev:location()
+            midStart = loc
             return true
         elseif et == ET.otherMouseDragged then
             if midCoro then
@@ -1063,8 +1106,8 @@ do
                 return false
             end
             local loc = ev:location()
-            local win = windowUnderPointFast(PaperWM, loc)
-            if not win then
+            local win, _, _, _, frameMap = windowUnderPointFast(PaperWM, loc)
+            if not canStartBareWindowDrag(loc, win, frameMap) then
                 return false
             end
             rightPending = true
