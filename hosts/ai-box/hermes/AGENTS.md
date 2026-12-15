@@ -131,6 +131,15 @@ you start yourself (reports, questions, being blocked) go to the home channel,
 #general. When you need Alex to approve or click something, send him the link
 to it.
 
+**When Alex asks what an agent sees or does, show him the raw thing first.**
+That means the exact prompt, image, tool output or command, verbatim and
+unmodified, with where it came from (run, step, file). Explanation comes after
+it, and anything you add (circles, insets, diagrams, summaries) goes in a
+separate artifact labelled as yours. Never merge your annotations into what the
+agent saw, and never paraphrase an output when he can read the original: he
+optimises agentic processes from these artifacts, and an edited one makes it
+impossible to tell what the agent actually had.
+
 Open a thread yourself with the `discord` tool (`create_thread` in #general),
 one per topic. You can't post in a thread you create, so write its brief
 (state, docs, PRs, open questions) to `workspace/threads/<thread id>.md` right
