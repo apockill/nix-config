@@ -21,8 +21,10 @@ fi
 
 echo "Linking Hammerspoon config..."
 ln -sfn "$SCRIPT_DIR/hammerspoon/init.lua" "$HOME/.hammerspoon/init.lua"
-ln -sfn "$SCRIPT_DIR/hammerspoon/linux_keys.lua" "$HOME/.hammerspoon/linux_keys.lua"
+ln -sfn "$SCRIPT_DIR/hammerspoon/config.lua" "$HOME/.hammerspoon/config.lua"
+ln -sfn "$SCRIPT_DIR/hammerspoon/lib" "$HOME/.hammerspoon/lib"
 ln -sfn "$SCRIPT_DIR/wallpaper/desktop_live.lua" "$HOME/.hammerspoon/desktop_live.lua"
+rm -f "$HOME/.hammerspoon/linux_keys.lua"
 
 echo "Applying macOS defaults..."
 sh "$SCRIPT_DIR/macos-defaults.sh"
