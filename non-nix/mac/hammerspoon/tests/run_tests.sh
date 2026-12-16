@@ -7,7 +7,7 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 TEST_FILE="$SCRIPT_DIR/contract_test.lua"
-MODULE_FILE=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)/linux_keys.lua
+MODULE_FILE=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)/lib/routing.lua
 
 if [ ! -f "$TEST_FILE" ]; then
     printf 'ERROR: test suite not found: %s\n' "$TEST_FILE" >&2

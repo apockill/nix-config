@@ -2,9 +2,10 @@
 --
 -- PURPOSE (for humans and future LLMs):
 --   This suite encodes the user's explicit behavioral contracts and ergonomic
---   invariants for `../linux_keys.lua`. Every test documents WHY a rule exists
---   so future edits know what is safety-critical, what is an explicit user
---   preference (ask the user before changing!), and what prevents regressions.
+--   invariants for `../config.lua` + `../lib/routing.lua`. Every test documents
+--   WHY a rule exists so future edits know what is safety-critical, what is an
+--   explicit user preference (ask the user before changing!), and what prevents
+--   regressions.
 --
 -- RUNTIME INVARIANTS:
 --   - Pure Lua 5.4, zero external dependencies, completely offline.
@@ -21,14 +22,14 @@ local function resolveModulePath(passedPath)
     if src:sub(1, 1) == "@" then
         local dir = src:sub(2):match("^(.*)[/\\][^/\\]+$")
         if dir and dir ~= "" then
-            return dir .. "/../linux_keys.lua"
+            return dir .. "/../lib/routing.lua"
         end
     end
-    return "../linux_keys.lua"
+    return "../lib/routing.lua"
 end
 
 local modulePath = resolveModulePath(select(1, ...))
-local M = assert(dofile(modulePath), "Failed to load linux_keys module from: " .. tostring(modulePath))
+local M = assert(dofile(modulePath), "Failed to load routing module from: " .. tostring(modulePath))
 
 --------------------------------------------------------------------------------
 -- Minimal zero-dependency test harness (all local; safe inside live `hs -c`)
