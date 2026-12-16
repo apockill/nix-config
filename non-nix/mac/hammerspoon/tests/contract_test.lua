@@ -1153,6 +1153,46 @@ test("PaperWM UX: animation_duration MUST stay non-zero (user rejected 0 as wors
     )
 end)
 
+-- WHY: Bare middle/right-drag works anywhere by default, but 3D/CAD windows
+-- matching TITLEBAR_ONLY_DRAG_RULES must restrict bare drags to the titlebar
+-- so in-app 3D orbiting stays native.
+test("Mouse: isTitlebarOnlyDragWindow matches default Chrome webviz rule and custom rules cleanly", function()
+    assertTrue(
+        M.isTitlebarOnlyDragWindow("com.google.Chrome", "WebViz - Scene 3D - Google Chrome"),
+        "Chrome tab containing 'webviz' (case-insensitive) must restrict bare drags to titlebar"
+    )
+    assertTrue(
+        M.isTitlebarOnlyDragWindow("com.google.Chrome", "playback?layout=webviz - Google Chrome"),
+        "Chrome tab containing lowercase 'webviz' must match"
+    )
+    assertFalse(
+        M.isTitlebarOnlyDragWindow("com.google.Chrome", "GitHub - nix-config - Google Chrome"),
+        "Normal Chrome tab without 'webviz' must keep anywhere-on-window drag"
+    )
+    assertFalse(
+        M.isTitlebarOnlyDragWindow("com.apple.Terminal", "webviz logs"),
+        "Non-Chrome app must not match Chrome-scoped webviz rule"
+    )
+
+    local customRules = {
+        { bundleID = "org.blenderfoundation.blender" },
+        { titleContains = "onshape" },
+        {}, -- empty rule must never match everything
+    }
+    assertTrue(
+        M.isTitlebarOnlyDragWindow("org.blenderfoundation.blender", "Untitled", customRules),
+        "bundleID-only rule must match any window of that app"
+    )
+    assertTrue(
+        M.isTitlebarOnlyDragWindow("com.apple.Safari", "Bracket Assembly - Onshape", customRules),
+        "titleContains-only rule must match case-insensitively across apps"
+    )
+    assertFalse(
+        M.isTitlebarOnlyDragWindow("com.apple.Finder", "Documents", customRules),
+        "Unmatched window must return false (and empty rule must be ignored)"
+    )
+end)
+
 --------------------------------------------------------------------------------
 -- Summary
 --------------------------------------------------------------------------------

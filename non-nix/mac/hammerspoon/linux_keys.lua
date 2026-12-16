@@ -249,6 +249,42 @@ end
 -- place to Cmd+left-click so PaperWM's Cmd+drag watcher ignores it.
 M.CTRL_CLICK_REWRITE_TAG = 0x4C4B43
 
+-- Windows matching any rule here restrict bare middle-drag (slide) and
+-- right-drag (lift) to the top titlebar strip (~44px) so in-app 3D orbiting,
+-- canvas panning, and native middle/right-drag work untouched. All other
+-- windows allow bare middle/right-drag anywhere on the window.
+--
+-- Each rule matches when every specified field matches:
+--   bundleID      (optional): exact macOS bundle identifier match
+--   titleContains (optional): case-insensitive plain substring match on window title
+M.TITLEBAR_ONLY_DRAG_RULES = {
+    { bundleID = "com.google.Chrome", titleContains = "webviz" },
+}
+
+--- Pure matcher for M.TITLEBAR_ONLY_DRAG_RULES.
+--- Returns true if the window should restrict bare middle/right-drag to the
+--- top titlebar strip instead of anywhere on the window.
+function M.isTitlebarOnlyDragWindow(bundleID, title, rules)
+    rules = rules or M.TITLEBAR_ONLY_DRAG_RULES
+    if type(rules) ~= "table" then
+        return false
+    end
+    local lowerTitle = (type(title) == "string") and title:lower() or ""
+    for _, rule in ipairs(rules) do
+        if type(rule) == "table" and (rule.bundleID ~= nil or rule.titleContains ~= nil) then
+            local bundleOk = (rule.bundleID == nil) or (bundleID == rule.bundleID)
+            local titleOk = (rule.titleContains == nil)
+                or (type(rule.titleContains) == "string"
+                    and rule.titleContains ~= ""
+                    and lowerTitle:find(rule.titleContains:lower(), 1, true) ~= nil)
+            if bundleOk and titleOk then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 --- Pure mouse-click routing function.
 --- Maps pure Ctrl + left-click -> Cmd + left-click in non-terminal GUI apps
 --- (e.g. open link in new tab in browsers) while leaving terminals and multi-mod
