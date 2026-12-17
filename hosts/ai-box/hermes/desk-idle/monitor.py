@@ -1,6 +1,8 @@
 """Cron gate for desk-idle (./default.nix): `ASLEEP` when nothing is on, so no model runs, else
 `AWAKE <hour> <what is on>` (the hour makes the agent run once an hour). The printer's chamber
-light counts only between prints."""
+light counts only between prints. A powered arm that holds something adds `arm-holding:<what>`: the
+world's attached objects, or the gripper's J7 stopped between open and closed (a close stalls on
+what it grips: 12-17's cube read J7 -75.5)."""
 
 import json
 import os
@@ -18,6 +20,7 @@ ENV = {
 # The fields of the answers read here; any of them may be missing.
 class ArmPower(TypedDict, total=False):
     power: int
+    angles: list[float]
 
 
 class ArmState(TypedDict, total=False):
@@ -40,6 +43,9 @@ class Printer(TypedDict, total=False):
 
 
 PRINT_BUSY = {"RUNNING", "PREPARE", "SLICING", "PAUSE"}
+# lab-arm's gripper (sites apps/arm/app.py): open, empty close, and how far short a close stalls
+GRIPPER_OPEN, GRIPPER_CLOSE, GRIPPER_STALL = -116.0, -15.0, 10.0
+J7 = 6  # the gripper's index in lab-arm's angles
 
 
 def box_out(*args: str) -> str | None:
@@ -76,6 +82,22 @@ if state is None or switches is None or printer is None:
 if state is not None and switches is not None:
     if state.get("state", {}).get("power") == 1:
         on.append("arm-motors")
+        held: list[str] = []
+        try:
+            glance = json.loads(box_out("lab-desk", "glance") or "null")
+            held = [str(h).split()[0] for h in (glance or {}).get("held") or []]
+        except (ValueError, AttributeError, IndexError):
+            held = ["unreadable"]
+        angles = state.get("state", {}).get("angles") or []
+        if (
+            len(angles) > J7
+            and GRIPPER_OPEN + GRIPPER_STALL
+            < angles[J7]
+            < GRIPPER_CLOSE - GRIPPER_STALL
+        ):
+            held.append(f"J7={angles[J7]:.0f}")
+        if held:
+            on.append("arm-holding:" + ",".join(held))
     on += [
         s.get("name", "?").replace(" ", "-")
         for s in switches
