@@ -59,6 +59,7 @@ def test_agents(service: Service) -> None:
             "steering",
             "token",
             "windowed",
+            "withmodel",
         ],
     }
 

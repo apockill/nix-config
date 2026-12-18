@@ -1,7 +1,8 @@
 # The agent runner
 
-Every coding agent session on ai-box runs through this service: Claude Code (agent `claude`, the
-default) and the Antigravity CLI (`antigravity`). It starts each session as the agent's own ACP
+Every coding agent session on ai-box runs through this service: Claude Code (agent `claude`) and
+the Antigravity CLI (`antigravity`); the default agent, and each agent's default model, are set in
+nix-config (`aiBox.agents.runner`). It starts each session as the agent's own ACP
 server ([Agent Client Protocol](https://agentclientprotocol.com)), claude-agent-acp or `agy acp`,
 holds the connection, and serves a local API. It wraps the vendor harness and never replaces it:
 the agent's loop, prompts, tools, skills, subagents and transcript are its own, and the runner only
@@ -17,8 +18,9 @@ jobs, and Alex watches and steers them in the live view.
 
 **Vendor defaults.** Alex: "I want the best agentic experience, and only when we want to change
 from the defaults because we have an engineering reason, such as in Sculpt, do we diverge from
-that." The runner sets no compaction window, model, effort, mode or tools of its own; a caller
-may, for a reason it states (Sculpt's builders: 200k compaction, SCBUILD-15, and a tool fence).
+that." The runner sets no compaction window, effort, mode or tools of its own, and no model but
+the one Alex picks per agent (`aiBox.agents.runner.agents.<name>.model`); a caller may, for a
+reason it states (Sculpt's builders: 200k compaction, SCBUILD-15, and a tool fence).
 Anything that could cost agent quality needs Alex's review first.
 
 **No fallbacks.** An agent that can't start, a missing or expired sign-in, or a dying agent fails

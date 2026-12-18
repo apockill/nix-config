@@ -150,6 +150,7 @@ AGENTS: JsonObject = {
     "configmodel": fake_agent(FAKE_CONFIG_MODEL="1"),
     "token": {**fake_agent(), "pass_env": ["PASSED_TOKEN"]},
     "windowed": {**fake_agent(), "compact_window_env": "WINDOW"},
+    "withmodel": {**fake_agent(), "model": "small"},
 }
 
 

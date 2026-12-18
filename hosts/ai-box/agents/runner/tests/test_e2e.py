@@ -68,6 +68,13 @@ def test_mode_model_and_trust(service: Service) -> None:
     assert service.status("job2").state == "failed"
 
 
+def test_the_agents_default_model_unless_the_start_names_one(service: Service) -> None:
+    assert service.start_session("job", "hello", agent="withmodel").model == "small"
+    named = service.start_session("job2", "hello", agent="withmodel", model="big")
+    assert named.model == "big"
+    assert service.start_session("job3", "hello").model is None
+
+
 def test_a_missing_sign_in_fails_loudly(service: Service) -> None:
     with pytest.raises(CliError, match="sign-in is missing or expired"):
         service.start_session("nope", "hello", agent="nosignin")

@@ -44,9 +44,9 @@ in
         "claude"
         "antigravity"
       ];
-      default = config.aiBox.defaultProvider;
-      defaultText = lib.literalExpression "config.aiBox.defaultProvider";
-      description = "The agent that works coder cards (the chat keeps aiBox.defaultProvider).";
+      default = config.aiBox.agents.runner.default;
+      defaultText = lib.literalExpression "config.aiBox.agents.runner.default";
+      description = "The agent that works coder cards: the runner's default, on its default model.";
     };
   };
 

@@ -32,7 +32,11 @@ def test_the_agents_file_as_default_nix_writes_it(tmp_path: Path) -> None:
                         "pass_env": ["CLAUDE_CODE_OAUTH_TOKEN"],
                         "claude_trust_file": "/c/.claude.json",
                     },
-                    "antigravity": {"command": ["agy", "acp"], "mode": "auto"},
+                    "antigravity": {
+                        "command": ["agy", "acp"],
+                        "mode": "auto",
+                        "model": "gemini-4-neon-high",
+                    },
                 },
                 "refused_env": ["ANTHROPIC_API_KEY"],
             },
@@ -41,7 +45,7 @@ def test_the_agents_file_as_default_nix_writes_it(tmp_path: Path) -> None:
     assert config.default_agent == "claude"
     assert config.refused_env == ["ANTHROPIC_API_KEY"]
     assert config.agents["antigravity"] == AgentSpec(
-        command=["agy", "acp"], mode="auto"
+        command=["agy", "acp"], mode="auto", model="gemini-4-neon-high"
     )
     assert config.agents["claude"].pass_env == ["CLAUDE_CODE_OAUTH_TOKEN"]
 

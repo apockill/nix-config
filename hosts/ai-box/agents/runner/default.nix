@@ -39,6 +39,7 @@ let
           command
           env
           mode
+          model
           transcript
           ;
         pass_env = a.passEnv;
@@ -177,6 +178,11 @@ in
               type = lib.types.nullOr lib.types.str;
               default = null;
               description = "The mode every session is set to (session/set_mode); null keeps the agent's default.";
+            };
+            model = lib.mkOption {
+              type = lib.types.nullOr lib.types.str;
+              default = null;
+              description = "The model a session gets when its start names none (a full id the agent offers); null keeps the agent's own.";
             };
             transcript = lib.mkOption {
               type = lib.types.nullOr lib.types.str;
