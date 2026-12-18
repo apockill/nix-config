@@ -112,6 +112,7 @@ in
     ./discord-tool # discord-tool: Discord actions beyond Hermes's tools (rename, list threads; react)
     ./github # GitHub as ailex-agent: gh, git identity
     ./card-lane # kanban cards assigned to coder run on the agent runner (aiBox.agents.cardLane)
+    ./cron-session-prune # daily: deletes the empty session rows cron fires leave behind
     {
       # More `op inject` lines for the secrets file from feature modules (e.g.
       # ./email.nix): vault references only, never secrets.
