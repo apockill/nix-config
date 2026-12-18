@@ -123,9 +123,9 @@ def parser(prog: str) -> Parser:
     )
     s.add_argument(
         "--model",
-        help="one the agent offers: Claude's aliases (haiku, sonnet, opus) or a full model id;"
-        " an Antigravity id (gemini-3.8-flash-low is the cheapest). Default: the agent's default"
-        " model in nix-config, else the agent's own",
+        help="one the agent offers (Claude's aliases such as opus, or a full model id;"
+        " `agy models` lists Antigravity's). Default: the agent's default model in nix-config,"
+        " else the agent's own",
     )
     s.add_argument(
         "--mode",
