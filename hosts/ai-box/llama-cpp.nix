@@ -59,6 +59,9 @@ in
       # on nearly every request, which was slower.
       "--cache-ram"
       "1024"
+      # Unload the model after 10 idle minutes (~23 GB back); the next request reloads it.
+      "--sleep-idle-seconds"
+      "600"
       "--alias"
       "gemma-4-26b-a4b"
     ];
