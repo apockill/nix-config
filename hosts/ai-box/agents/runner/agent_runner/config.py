@@ -57,6 +57,9 @@ class AgentSpec(Strict):
     pass_env: list[str] = []
     # The mode every new or resumed session is set to (session/set_mode); None keeps the agent's.
     mode: str | None = None
+    # The model a session gets when its start names none (Alex's choice in nix-config); None
+    # keeps the agent's own.
+    model: str | None = None
     # The agent's own transcript of a session; {session_id}, {cwd} and {cwd_slug} (the folder with
     # every character but letters and digits as "-") are filled in.
     transcript: str | None = None

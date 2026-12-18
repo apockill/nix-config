@@ -117,11 +117,15 @@ def parser(prog: str) -> Parser:
     s.add_argument("dir", help="the folder it works in (it must exist)")
     s.add_argument("task_file", nargs="?", help="its first message, from this file")
     s.add_argument("--task", help="its first message (instead of a task file)")
-    s.add_argument("--agent", help="claude (the default) or antigravity")
+    s.add_argument(
+        "--agent",
+        help="claude or antigravity (default: the runner's, set in nix-config)",
+    )
     s.add_argument(
         "--model",
         help="one the agent offers: Claude's aliases (haiku, sonnet, opus) or a full model id;"
-        " an Antigravity id (gemini-3.8-flash-low is the cheapest). Default: the agent's own",
+        " an Antigravity id (gemini-3.8-flash-low is the cheapest). Default: the agent's default"
+        " model in nix-config, else the agent's own",
     )
     s.add_argument(
         "--mode",

@@ -91,8 +91,9 @@ about the change.
   metered billing.
 - **Run coding jobs with `agent`:** `agent start "<project>: <job>" <dir>
   <task-file>` starts the job as a session on the agent runner (`hosts/ai-box/agents/runner`;
-  `agent --help` has every verb) on the runner's default agent (`aiBox.defaultProvider`; override
-  with `--agent claude|antigravity` and `--model` only when asked). Wait on it with `agent wait <session>` (a background
+  `agent --help` has every verb) on the runner's default agent and model (`aiBox.agents.runner` in `hosts/ai-box/default.nix`:
+  Antigravity on Gemini Neon High; override with `--agent claude|antigravity` and `--model` only
+  when asked). Wait on it with `agent wait <session>` (a background
   process with notify: it wakes you on a done marker printed since its last prompt, a question, a
   usage limit (`LIMITED <resets_at>`), a quiet job or its end; on `TIMEOUT` the job still runs, so
   wait again or stop it), follow it with `agent peek`, steer with `agent send`, answer a

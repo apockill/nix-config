@@ -34,11 +34,17 @@
 
   home-manager.users.alex.home.stateVersion = "26.05";
 
-  # Single switch for the box's default AI provider: Hermes main chat + cron jobs,
-  # agent-runner, and Sculpt builders (which follow agent-runner's default).
-  # After flipping this line and running `ai-box-switch`, run `agent restart` so
+  # The box's default AI provider for Hermes main chat + cron jobs. agent-runner (and with it
+  # coder cards and Sculpt builders) follows it unless aiBox.agents.runner.default is set, as
+  # it is below. After changing either and running `ai-box-switch`, run `agent restart` so
   # agent-runner (which keeps old sessions alive across switches) picks up the new default.
   aiBox.defaultProvider = "claude"; # "claude" | "antigravity"
+
+  # Alex: coding jobs (agent-runner, and so coder cards and Sculpt builders) default to
+  # Gemini Neon High, while the chat stays on aiBox.defaultProvider. `--agent`/`--model` on a
+  # start still override. Run `agent restart` after the switch for the runner to pick it up.
+  aiBox.agents.runner.default = "antigravity";
+  aiBox.agents.runner.agents.antigravity.model = "gemini-4-neon-high";
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.systemd-boot.configurationLimit = 10;

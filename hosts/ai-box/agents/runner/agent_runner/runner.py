@@ -162,7 +162,7 @@ class Runner:
             agent=agent,
             dir=str(Path(req.dir).resolve()),
             created_at=time.time(),
-            model=req.model,
+            model=req.model or self.config.agents[agent].model,
             mode=req.mode,
             origin=req.origin,
             env=dict(req.env or {}),
