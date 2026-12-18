@@ -20,7 +20,7 @@ from agent_runner.notify import Notifier, Outcome
 from agent_runner.peers import Peers
 from agent_runner.runner import Runner
 from agent_runner.store import Record, Store
-from conftest import Service, fake_agent
+from conftest import Service, fake_harness
 
 
 class Printed(Notifier):
@@ -35,9 +35,9 @@ def runner(tmp: Path) -> Runner:
     config = Config.model_validate(
         {
             "default": "fake",
-            "agents": {
-                "fake": fake_agent(),
-                "other": {**fake_agent(), "compact_window_env": "WINDOW"},
+            "harnesses": {
+                "fake": fake_harness(),
+                "other": {**fake_harness(), "compact_window_env": "WINDOW"},
             },
             "refused_env": ["ANTHROPIC_API_KEY"],
         }
@@ -51,13 +51,15 @@ def start(tmp: Path, **fields: JsonValue) -> StartRequest:
     return StartRequest.model_validate({"name": "job", "dir": str(tmp), **fields})
 
 
-def test_check_gives_the_agent(tmp_path: Path) -> None:
+def test_check_gives_the_harness(tmp_path: Path) -> None:
     r = runner(tmp_path)
     assert r.check(start(tmp_path)) == "fake"
-    assert r.check(start(tmp_path, agent="other", env={"OK_1": "x"})) == "other"
+    assert r.check(start(tmp_path, harness="other", env={"OK_1": "x"})) == "other"
     assert r.check(start(tmp_path, name="a" * 63)) == "fake"
-    assert r.check(start(tmp_path, agent="other", env={"WINDOW": "300000"})) == "other"
-    # Only the agent's own window variable must be a number.
+    assert (
+        r.check(start(tmp_path, harness="other", env={"WINDOW": "300000"})) == "other"
+    )
+    # Only the harness's own window variable must be a number.
     assert r.check(start(tmp_path, env={"WINDOW": "big"})) == "fake"
 
 
@@ -67,13 +69,13 @@ def test_check_gives_the_agent(tmp_path: Path) -> None:
         ({"name": "Bad Name"}, "name: lowercase letters"),
         ({"name": "-x"}, "name: lowercase letters"),
         ({"name": "a" * 64}, "name: lowercase letters"),
-        ({"agent": "nobody"}, "agent must be one of fake, other"),
+        ({"harness": "nobody"}, "harness must be one of fake, other"),
         ({"dir": "relative"}, "dir: an existing folder"),
         ({"dir": "/nonexistent"}, "dir: an existing folder"),
         ({"env": {"1X": "y"}}, "env: '1X' isn't a variable name"),
         ({"env": {"ANTHROPIC_API_KEY": "y"}}, "ANTHROPIC_API_KEY would switch"),
         (
-            {"agent": "other", "env": {"WINDOW": "big"}},
+            {"harness": "other", "env": {"WINDOW": "big"}},
             "env: WINDOW must be a whole number of tokens",
         ),
     ],
@@ -94,7 +96,7 @@ def on_disk(tmp: Path, name: str, state: State, updated_at: float, seq: int) -> 
     files.save(
         Record(
             name=name,
-            agent="fake",
+            harness="fake",
             dir=str(tmp),
             created_at=updated_at,
             state=state,

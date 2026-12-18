@@ -15,7 +15,7 @@ from acp.connection import StreamEvent
 from acp.schema import InitializeRequest
 from agent_runner.agent import AgentProcess
 from agent_runner.base import JsonObject, JsonValue
-from agent_runner.config import AgentSpec
+from agent_runner.config import HarnessSpec
 from agent_runner.opening import Opened, Wanted, open_session
 from conftest import FAKE
 from pydantic import BaseModel
@@ -94,7 +94,7 @@ def fake_log(tmp: Path) -> list[JsonObject]:
 
 
 HELLO = InitializeRequest(protocolVersion=1)
-SPEC = AgentSpec(command=["fake"], transcript="/t/{session_id}.jsonl")
+SPEC = HarnessSpec(command=["fake"], transcript="/t/{session_id}.jsonl")
 
 
 async def until(check: Callable[[], bool], timeout: float = 5) -> None:
@@ -105,7 +105,7 @@ async def until(check: Callable[[], bool], timeout: float = 5) -> None:
 
 
 def opener(
-    tmp: Path, peer: Peer, wanted: Wanted, spec: AgentSpec = SPEC, **env: str
+    tmp: Path, peer: Peer, wanted: Wanted, spec: HarnessSpec = SPEC, **env: str
 ) -> Callable[[], Awaitable[tuple[AgentProcess, Opened]]]:
     async def go() -> tuple[AgentProcess, Opened]:
         agent = await fake(tmp, peer, **env)

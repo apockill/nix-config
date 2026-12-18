@@ -177,7 +177,7 @@ def test_the_end_wakes_it(service: Service) -> None:
     service.call("POST", "/v1/sessions/s/stop", {"reason": "enough"})
     assert wait(service.client, "s", QUICK).lines == ["ENDED stopped: enough"]
     with pytest.raises(ClientError):
-        service.start_session("f", "hello", agent="nosignin")
+        service.start_session("f", "hello", harness="nosignin")
     [line] = wait(service.client, "f", QUICK).lines
     assert line.startswith("ENDED failed: the nosignin sign-in is missing or expired")
     assert wait(service.client, "ghost", QUICK).lines == ["ENDED: no session ghost"]

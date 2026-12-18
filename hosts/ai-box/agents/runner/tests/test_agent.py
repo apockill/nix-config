@@ -12,7 +12,7 @@ from acp.meta import AGENT_METHODS
 from acp.schema import InitializeResponse
 from agent_runner import agent as agent_module
 from agent_runner.agent import AgentExited, AgentProcess, agent_env
-from agent_runner.config import AgentSpec
+from agent_runner.config import HarnessSpec
 from agent_runner.errors import RunnerError
 from agent_runner.opening import Wanted
 from conftest import dig
@@ -22,7 +22,9 @@ from fakes import HELLO, Peer, fake_log, odd, opener, run, until
 
 
 def test_agent_env() -> None:
-    spec = AgentSpec(command=["a"], env={"A": "spec", "B": "spec"}, pass_env=["TOKEN"])
+    spec = HarnessSpec(
+        command=["a"], env={"A": "spec", "B": "spec"}, pass_env=["TOKEN"]
+    )
     base = {
         "PATH": "/bin",
         "HOME": "/h",
@@ -46,7 +48,7 @@ def test_agent_env() -> None:
         "TOKEN": "t",
     }
     assert (
-        agent_env("a", AgentSpec(command=["a"]), {}, [], {"LANG": "de_DE"})["LANG"]
+        agent_env("a", HarnessSpec(command=["a"]), {}, [], {"LANG": "de_DE"})["LANG"]
         == "de_DE"
     )
     with pytest.raises(RunnerError, match="the runner has no TOKEN for a") as e:
@@ -147,7 +149,7 @@ def test_a_prompt_and_the_agents_notifications_in_order(tmp_path: Path) -> None:
     async def test() -> None:
         peer = Peer()
         agent, opened = await opener(
-            tmp_path, peer, Wanted(agent="fake", dir=str(tmp_path))
+            tmp_path, peer, Wanted(harness="fake", dir=str(tmp_path))
         )()
         result = await agent.prompt(opened.session_id, "hello")
         assert result.stop_reason == "end_turn"

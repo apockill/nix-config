@@ -43,12 +43,12 @@ from .config import (
     SETUP_SECONDS,
     STDERR_TAIL,
     STOP_GRACE_SECONDS,
-    AgentSpec,
+    HarnessSpec,
 )
 from .errors import RunnerError
 
 AUTH_REQUIRED = -32000
-# What an agent gets of the runner's own environment, before its agent's and session's.
+# What an agent process gets of the runner's own environment, before its harness's and session's.
 BASE_ENV = ("PATH", "HOME", "USER", "LANG", "TMPDIR", "TZ")
 
 CAPABILITIES = ClientCapabilities(
@@ -74,8 +74,8 @@ class Peer(Protocol):
 
 
 def agent_env(
-    agent: str,
-    spec: AgentSpec,
+    harness: str,
+    spec: HarnessSpec,
     session_env: Mapping[str, str],
     refused: Sequence[str],
     base: Mapping[str, str],
@@ -85,8 +85,8 @@ def agent_env(
     env.setdefault("LANG", "C.UTF-8")
     env.update(spec.env)
     if missing := [k for k in spec.pass_env if not base.get(k)]:
-        # Without it the agent might find some other sign-in; no fallbacks.
-        raise RunnerError(f"the runner has no {', '.join(missing)} for {agent}", 500)
+        # Without it the harness might find some other sign-in; no fallbacks.
+        raise RunnerError(f"the runner has no {', '.join(missing)} for {harness}", 500)
     env.update({k: base[k] for k in spec.pass_env})
     env.update(session_env)
     for name in refused:

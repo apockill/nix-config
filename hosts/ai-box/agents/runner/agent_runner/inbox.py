@@ -61,7 +61,8 @@ class ElicitationRequest(BaseModel):
 
 class UpdateEnvelope(BaseModel):
     """session/update as the runner checks it: the session, and an update that says its kind.
-    The update itself goes on unchanged; agents add kinds the SDK doesn't know yet."""
+    The update itself goes on unchanged; harnesses add kinds the SDK doesn't know yet.
+    """
 
     session_id: str = Field(alias="sessionId")
     update: JsonObject

@@ -7,7 +7,7 @@ board: runs, comments, taking back a claim that ran out, notifications. The lane
 only through the `hermes kanban` CLI. Every POLL_SECONDS it claims each ready `coder` card and
 works it in a thread; when it starts, it takes back the `coder` cards still running. Each change it
 makes names the card's run, so a run the board has taken back can't be changed. Working a card:
-start its session (card-<id>) on the lane's agent with the card's context, or hand that session the
+start its session (card-<id>) on the lane's harness with the card's context, or hand that session the
 latest context (an answer, a retry), then wait on it (wait.py), heartbeating the card on each wake:
 
   the job prints CARD-DONE: <summary>        -> complete with the summary, stop the session
@@ -168,7 +168,7 @@ def begin(
     client: Client,
     board: Board,
     name: str,
-    agent: str | None,
+    harness: str | None,
     adopted: bool,
 ) -> None:
     """Start the card's session, or hand the same one the card's latest context. A card the
@@ -184,7 +184,7 @@ def begin(
             title=f"card {board.card}",
             dir=board.workspace,
             task=BRIEF.format(card=board.card, context=board.context()),
-            agent=agent,
+            harness=harness,
             origin=f"kanban card {board.card}",
         )
         client.start(start_request(spec, os.environ))
@@ -253,7 +253,7 @@ def settle(client: Client, board: Board, name: str, woken: Woken) -> bool:
 def work(
     client: Client,
     board: Board,
-    agent: str | None,
+    harness: str | None,
     adopted: bool = False,
     how: Waiting | None = None,
 ) -> None:
@@ -261,7 +261,7 @@ def work(
     how = how or Waiting(marker=re.compile(MARKER), timeout=HEARTBEAT_SECONDS)
     name = slug(f"card {board.card}")
     try:
-        waiting_out(board, lambda: begin(client, board, name, agent, adopted))
+        waiting_out(board, lambda: begin(client, board, name, harness, adopted))
         while True:
             woken = wait(client, name, how)
             board.heartbeat(woken.outcome)
@@ -279,7 +279,7 @@ def work(
 class Lane:
     client: Client
     hermes: str
-    agent: str | None
+    harness: str | None
     how: Waiting | None = None
     working: dict[str, threading.Thread] = field(default_factory=dict)
 
@@ -295,7 +295,7 @@ class Lane:
                 print(f"agent kanban-lane: {e}", file=sys.stderr, flush=True)
                 continue
             client = Client(self.client.socket_path)  # the thread's own connections
-            args = (client, board, self.agent, status != "ready", self.how)
+            args = (client, board, self.harness, status != "ready", self.how)
             t = threading.Thread(target=work, args=args, name=card, daemon=True)
             t.start()
             started.append(t)

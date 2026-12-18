@@ -1,8 +1,8 @@
-"""Where the agents differ: chosen by what each advertises over ACP or by the agents file, never
-by the agent's name.
+"""Where the harnesses differ: chosen by what each advertises over ACP or by the harnesses file,
+never by the harness's name.
 
-- Claude Code: its folder trust (the agents file's claude_trust_file), models as a config option,
-  steering (`_session/steering`, advertised in initialize's `_meta`).
+- Claude Code: its folder trust (the harnesses file's claude_trust_file), models as a config
+  option, steering (`_session/steering`, advertised in initialize's `_meta`).
 - Antigravity: models as session models, no steering (messages queue), resume by session/load.
 """
 
@@ -75,7 +75,7 @@ def trusted(conf: Path, folder: str) -> bool:
 
 
 def transcript_path(template: str | None, session_id: str, cwd: str) -> str | None:
-    """The agent's transcript of a session, from the agents file's template."""
+    """The harness's transcript of a session, from the harnesses file's template."""
     if not template:
         return None
     return template.format(
@@ -92,7 +92,7 @@ class _InitMeta(BaseModel):
 
 
 def steers(init: InitializeResponse) -> bool:
-    """Whether the agent takes a message into a running turn (Claude advertises it in `_meta`)."""
+    """Whether the harness takes a message into a running turn (Claude advertises it in `_meta`)."""
     meta = _InitMeta.model_validate(init.field_meta or {})
     return bool(meta.steering and meta.steering.supported)
 
@@ -120,7 +120,7 @@ class ModelChoice:
 
 
 def choose_model(
-    agent: str,
+    harness: str,
     setup: NewSessionResponse | ResumeSessionResponse | LoadSessionResponse,
     session_id: str,
     model: str,
@@ -146,11 +146,11 @@ def choose_model(
         available = [m.model_id for m in setup.models.available_models]
         if model not in available:
             raise RunnerError(
-                f"{agent} has no model {model!r}; it has: {', '.join(available)}"
+                f"{harness} has no model {model!r}; it has: {', '.join(available)}"
             )
         return ModelChoice(
             AGENT_METHODS["session_set_model"],
             SetSessionModelRequest(sessionId=session_id, modelId=model),
             SetSessionModelResponse,
         )
-    raise RunnerError(f"{agent} offers no model choice over ACP")
+    raise RunnerError(f"{harness} offers no model choice over ACP")

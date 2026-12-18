@@ -72,7 +72,7 @@ def test_start_options(service: Service, capsys: pytest.CaptureFixture[str]) -> 
         (["start", "job", "/nonexistent"], "isn't a directory"),
         (["start", "job", ".", "/nonexistent"], "can't read the task file"),
         (["start", "job", ".", "conftest.py", "--task", "x"], "not both"),
-        (["start", "job", ".", "--agent", "nobody"], "agent must be one of"),
+        (["start", "job", ".", "--harness", "nobody"], "harness must be one of"),
     ],
 )
 def test_start_refuses(
@@ -129,7 +129,8 @@ def test_the_session_verbs(
     status = json.loads(capsys.readouterr().out)
     assert status["name"] == "job" and status["turns"] == 3
     assert agent("status", "job") == 0
-    assert "state: idle" in capsys.readouterr().out.splitlines()
+    status_lines = capsys.readouterr().out.splitlines()
+    assert "harness: fake" in status_lines and "state: idle" in status_lines
     assert agent("transcript", "job") == 0
     assert capsys.readouterr().out == status["transcript"] + "\n"
     assert agent("events", "job") == 0

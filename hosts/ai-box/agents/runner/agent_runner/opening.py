@@ -25,7 +25,7 @@ from acp.schema import (
 
 from .agent import CAPABILITIES, AgentProcess
 from .base import JsonObject
-from .config import VERSION, AgentSpec
+from .config import VERSION, HarnessSpec
 from .errors import RunnerError
 from .vendors import choose_model, transcript_path
 
@@ -34,7 +34,7 @@ from .vendors import choose_model, transcript_path
 class Wanted:
     """The session to open."""
 
-    agent: str
+    harness: str
     dir: str
     resume: str | None = None
     mode: str | None = None
@@ -51,7 +51,7 @@ class Opened:
 
 async def open_session(
     agent: AgentProcess,
-    spec: AgentSpec,
+    spec: HarnessSpec,
     wanted: Wanted,
     mute: Callable[[bool], None],
     created: Callable[[str, str | None], None],
@@ -88,7 +88,7 @@ async def open_session(
             finally:
                 mute(False)
         else:
-            raise RunnerError(f"{wanted.agent} can't resume a session over ACP")
+            raise RunnerError(f"{wanted.harness} can't resume a session over ACP")
     else:
         new = NewSessionRequest(cwd=cwd, mcpServers=[], _meta=meta)
         setup = await agent.setup(M["session_new"], new, NewSessionResponse)
@@ -99,6 +99,6 @@ async def open_session(
         set_mode = SetSessionModeRequest(sessionId=session_id, modeId=mode)
         await agent.setup(M["session_set_mode"], set_mode, SetSessionModeResponse)
     if wanted.model:
-        choice = choose_model(wanted.agent, setup, session_id, wanted.model)
+        choice = choose_model(wanted.harness, setup, session_id, wanted.model)
         await agent.setup(choice.method, choice.params, choice.result)
     return Opened(init, session_id, transcript)

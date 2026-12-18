@@ -66,8 +66,8 @@ state (hermes/AGENTS.md).
 """
 
 SEND = """\
-sent: a new turn. steered: a turn was running and the agent took the message into it (Claude).
-queued: a turn was running and the agent can't be steered (Antigravity); it goes when the turn
+sent: a new turn. steered: a turn was running and the harness took the message into it (Claude).
+queued: a turn was running and the harness can't be steered (Antigravity); it goes when the turn
 ends, survives a runner restart, and goes before a newer message. An offline session (or a failed
 one that had started) is resumed first. A stopped session refuses it, and a limited one until the
 reset.
@@ -118,18 +118,18 @@ def parser(prog: str) -> Parser:
     s.add_argument("task_file", nargs="?", help="its first message, from this file")
     s.add_argument("--task", help="its first message (instead of a task file)")
     s.add_argument(
-        "--agent",
+        "--harness",
         help="claude or antigravity (default: the runner's, set in nix-config)",
     )
     s.add_argument(
         "--model",
-        help="one the agent offers (Claude's aliases such as opus, or a full model id;"
-        " `agy models` lists Antigravity's). Default: the agent's default model in nix-config,"
-        " else the agent's own",
+        help="one the harness offers (Claude's aliases such as opus, or a full model id;"
+        " `agy models` lists Antigravity's). Default: the harness's default model in nix-config,"
+        " else the harness's own",
     )
     s.add_argument(
         "--mode",
-        help="the agent's permission mode. Claude: default, acceptEdits, plan, auto,"
+        help="the harness's permission mode. Claude: default, acceptEdits, plan, auto,"
         " bypassPermissions (default: auto, claude-agent-acp's own). Antigravity: auto unless"
         " this says otherwise (its own default mode changes its prompt and tools over ACP)",
     )
@@ -144,7 +144,7 @@ def parser(prog: str) -> Parser:
         action="append",
         default=[],
         metavar="NAME=VALUE",
-        help="extra environment for the agent; variables that would move it off its"
+        help="extra environment for the harness; variables that would move it off its"
         " subscription (ANTHROPIC_API_KEY, GEMINI_API_KEY, ...) are refused."
         " CLAUDE_CODE_AUTO_COMPACT_WINDOW=<tokens> sets Claude's compaction window;"
         " ENABLE_CLAUDEAI_MCP_SERVERS=false leaves out the account's claude.ai connectors",
@@ -229,7 +229,7 @@ def parser(prog: str) -> Parser:
         ),
         (
             "transcript",
-            "the agent's own transcript file: the session's complete record",
+            "the harness's own transcript file: the session's complete record",
         ),
     ):
         s = verb(name, about)
@@ -242,7 +242,7 @@ def parser(prog: str) -> Parser:
         "kanban-lane",
         "work Hermes kanban cards assigned to coder as jobs (kanban_lane.py)",
     )
-    s.add_argument("--agent", help="the agent (default: the runner's)")
+    s.add_argument("--harness", help="the harness (default: the runner's)")
     s.add_argument("--hermes", default="hermes", help="the hermes command")
     s = verb("list", "the sessions, oldest first")
     s.add_argument("--json", action="store_true")
@@ -266,7 +266,7 @@ def wait_doc() -> str:
 
 def show(s: SessionStatus) -> None:
     for key in (
-        "name", "agent", "model", "state", "reason", "origin", "dir",
+        "name", "harness", "model", "state", "reason", "origin", "dir",
         "agent_session_id", "transcript", "title", "turns", "compact_window",
         "misfits", "notify_error",
     ):  # fmt: skip
@@ -331,7 +331,7 @@ class Cli:
             case "transcript":
                 print(c.status(args.name).transcript or "")
             case "kanban-lane":
-                kanban_lane.Lane(c, args.hermes, args.agent).run()
+                kanban_lane.Lane(c, args.hermes, args.harness).run()
             case "list":
                 return self.list(args.json)
             case "events":
@@ -360,7 +360,7 @@ class Cli:
             dir=args.dir,
             task_file=args.task_file,
             task=args.task,
-            agent=args.agent,
+            harness=args.harness,
             model=args.model,
             mode=args.mode,
             resume=args.resume,
@@ -385,7 +385,7 @@ class Cli:
             since = time.strftime("%Y-%m-%d %H:%M", time.localtime(s.created_at))
             model = f"/{s.model}" if s.model else ""
             extra = f" ({s.pending} waiting for an answer)" if s.pending else ""
-            print(f"{s.name} {s.state} {s.agent}{model} since {since}{extra}")
+            print(f"{s.name} {s.state} {s.harness}{model} since {since}{extra}")
         if not sessions:
             print("no sessions")
         return 0

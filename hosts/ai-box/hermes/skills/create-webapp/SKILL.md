@@ -27,8 +27,8 @@ This skill outlines the lifecycle, delegation patterns, and verification standar
 ## Core Rules
 
 1. **Delegate Coding to a coding agent with `agent`:**
-   Hermes is an orchestrator. Delegate coding and UI creation to a coding agent: `agent start "<app>: <job>" <dir> <task-file>` (uses the agent runner's default agent, set by `aiBox.defaultProvider`; `--agent claude|antigravity` overrides, `--model` picks the model). Its agentic coding loop does a better job than Hermes's for real code changes, so prefer it for any non-trivial edit. Wait on it with `agent wait`, follow it with `agent peek`, steer with `agent send`, end it with `agent stop`.
-   The agents run on the agent's own subscriptions (flat rate, no per-token API billing); never set `ANTHROPIC_API_KEY` or a Gemini API key, which would switch to metered billing.
+   Hermes is an orchestrator. Delegate coding and UI creation to a coding agent: `agent start "<app>: <job>" <dir> <task-file>` (uses the agent runner's default harness, set by `aiBox.agents.runner.default`; `--harness claude|antigravity` overrides, `--model` picks the model). Its agentic coding loop does a better job than Hermes's for real code changes, so prefer it for any non-trivial edit. Wait on it with `agent wait`, follow it with `agent peek`, steer with `agent send`, end it with `agent stop`.
+   The harnesses run on the agent's own subscriptions (flat rate, no per-token API billing); never set `ANTHROPIC_API_KEY` or a Gemini API key, which would switch to metered billing.
 2. **Start from Templates:**
    Scaffold from existing templates in `/var/lib/hermes/sites/templates/` rather than starting from scratch:
    - Full-stack modern apps (React 19 + Vite + Tailwind + Lucide + FastAPI): see [`templates/backend/README.md`](/var/lib/hermes/sites/templates/backend/README.md).

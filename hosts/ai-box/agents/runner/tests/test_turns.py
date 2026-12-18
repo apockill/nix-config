@@ -13,7 +13,7 @@ from agent_runner.base import JsonObject
 from agent_runner.client import ClientError
 from agent_runner.events import Failed, Prompted
 from agent_runner.store import Limit
-from conftest import AGENTS, Service, dig, fake_agent, wait_for
+from conftest import HARNESSES, Service, dig, fake_harness, wait_for
 
 
 def notified(service: Service) -> list[str]:
@@ -139,11 +139,11 @@ def test_queued_messages_survive_a_runner_restart_and_go_first(
 
 
 def test_the_compaction_window_is_recorded(service: Service) -> None:
-    # None set: the agent's own default, and nothing recorded.
-    service.start_session("w", agent="windowed")
+    # None set: the harness's own default, and nothing recorded.
+    service.start_session("w", harness="windowed")
     assert service.status("w").compact_window is None
     # The caller's (Sculpt's builders set 200k).
-    service.start_session("v", agent="windowed", env={"WINDOW": "200000"})
+    service.start_session("v", harness="windowed", env={"WINDOW": "200000"})
     assert service.status("v").compact_window == 200000
     service.start_session("n")
     assert service.status("n").compact_window is None
@@ -151,15 +151,15 @@ def test_the_compaction_window_is_recorded(service: Service) -> None:
 
 @pytest.fixture
 def strict(tmp_path: Path) -> Iterator[Service]:
-    """A runner that tells Alex of a request left unanswered after 0.5 s, and runs its agents
+    """A runner that tells Alex of a request left unanswered after 0.5 s, and runs its harnesses
     with umask 0027."""
     s = Service(
         tmp_path,
         {
             "default": "fake",
-            "agents": {"fake": fake_agent(), **AGENTS},
+            "harnesses": {"fake": fake_harness(), **HARNESSES},
             "parked_notify_seconds": 0.5,
-            "agent_umask": "0027",
+            "harness_umask": "0027",
         },
     )
     s.start()
@@ -184,6 +184,6 @@ def test_an_unanswered_request_is_told(strict: Service) -> None:
     assert len(notified(strict)) == 1
 
 
-def test_agents_run_with_the_agent_umask(strict: Service) -> None:
+def test_harnesses_run_with_the_harness_umask(strict: Service) -> None:
     strict.start_session("u", "umask")
     assert strict.wait_state("u", "idle").last_message == "umask 0027"

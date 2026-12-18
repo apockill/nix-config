@@ -7,7 +7,7 @@
 #   - the `hermes kanban` CLI: list, claim, show, context, heartbeat, comment, complete, block
 # Homegrown:
 #   - card-lane, a user service beside the runner's: `agent kanban-lane`
-#   - aiBox.agents.cardLane.agent: the agent for coder cards
+#   - aiBox.agents.cardLane.harness: the harness for coder cards
 #   - the check: kanban_lane.py's tests, the last of them on Hermes's own board (the dispatcher's
 #     tick included), so a Hermes release that changes what the lane relies on fails the build
 {
@@ -26,8 +26,8 @@ let
     "kanban-lane"
     "--hermes"
     hermes
-    "--agent"
-    lane.agent
+    "--harness"
+    lane.harness
   ];
 
   check = runner.overridePythonAttrs {
@@ -39,14 +39,14 @@ let
 in
 {
   options.aiBox.agents.cardLane = {
-    agent = lib.mkOption {
+    harness = lib.mkOption {
       type = lib.types.enum [
         "claude"
         "antigravity"
       ];
       default = config.aiBox.agents.runner.default;
       defaultText = lib.literalExpression "config.aiBox.agents.runner.default";
-      description = "The agent that works coder cards: the runner's default, on its default model.";
+      description = "The harness that works coder cards: the runner's default, on its default model.";
     };
   };
 

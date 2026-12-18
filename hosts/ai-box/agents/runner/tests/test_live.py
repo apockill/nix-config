@@ -1,9 +1,9 @@
 """Live smoke tests: a real Claude (Haiku) and a real Antigravity (Flash) session on a private
-runner. They skip unless AGENT_RUNNER_LIVE_AGENTS names the runner's agents file (the store path
-in the `agent` wrapper's AGENT_RUNNER_AGENTS), and each skips without its agent's sign-in:
-Claude's token in the environment (its pass_env), agy's token file in ~/.gemini.
+runner. They skip unless AGENT_RUNNER_LIVE_HARNESSES names the runner's harnesses file (the store
+path in the `agent` wrapper's AGENT_RUNNER_HARNESSES), and each skips without its harness's
+sign-in: Claude's token in the environment (its pass_env), agy's token file in ~/.gemini.
 
-  AGENT_RUNNER_LIVE_AGENTS=$(grep -o '/nix/store/[^ ]*agents.json' $(which agent)) \\
+  AGENT_RUNNER_LIVE_HARNESSES=$(grep -o '/nix/store/[^ ]*harnesses.json' $(which agent)) \\
     CLAUDE_CODE_OAUTH_TOKEN=... pytest tests/test_live.py
 """
 
@@ -19,33 +19,34 @@ from agent_runner.config import Config
 from agent_runner.events import QuestionAsked
 from conftest import Service, dig, wait_for
 
-LIVE = os.environ.get("AGENT_RUNNER_LIVE_AGENTS")
+LIVE = os.environ.get("AGENT_RUNNER_LIVE_HARNESSES")
 CLAUDE_MODEL = os.environ.get("AGENT_RUNNER_LIVE_CLAUDE_MODEL", "haiku")
 AGY_MODEL = os.environ.get("AGENT_RUNNER_LIVE_AGY_MODEL", "gemini-3.8-flash-low")
 AGY_SIGN_IN = Path.home() / ".gemini/antigravity-cli/antigravity-oauth-token"
 TURN_SECONDS = 240.0
 
 pytestmark = pytest.mark.skipif(
-    not LIVE, reason="live: set AGENT_RUNNER_LIVE_AGENTS to the runner's agents file"
+    not LIVE,
+    reason="live: set AGENT_RUNNER_LIVE_HARNESSES to the runner's harnesses file",
 )
 
 
-def live_service(tmp_path: Path, agent: str) -> Service:
+def live_service(tmp_path: Path, harness: str) -> Service:
     assert LIVE
-    agents = Config.load(Path(LIVE))
-    spec = agents.agents.get(agent)
+    config = Config.load(Path(LIVE))
+    spec = config.harnesses.get(harness)
     if spec is None:
-        pytest.skip(f"the agents file has no {agent}")
+        pytest.skip(f"the harnesses file has no {harness}")
     if missing := [k for k in spec.pass_env if not os.environ.get(k)]:
-        pytest.skip(f"no sign-in for {agent}: {', '.join(missing)} isn't set")
+        pytest.skip(f"no sign-in for {harness}: {', '.join(missing)} isn't set")
     # The session's scratch folder isn't marked trusted in the real .claude.json.
     spec = spec.model_copy(update={"claude_trust_file": None})
     service = Service(
         tmp_path,
         {
-            "default": agent,
-            "agents": {agent: spec.model_dump(mode="json", exclude_none=True)},
-            "refused_env": [*agents.refused_env],
+            "default": harness,
+            "harnesses": {harness: spec.model_dump(mode="json", exclude_none=True)},
+            "refused_env": [*config.refused_env],
         },
     )
     service.start()

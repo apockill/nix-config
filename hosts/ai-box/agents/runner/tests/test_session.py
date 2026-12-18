@@ -19,8 +19,8 @@ from conftest import Service, bodies
 
 
 def test_a_model_given_as_a_config_option(service: Service) -> None:
-    # Claude's way: any model goes to session/set_config_option; the agent decides.
-    s = service.start_session("c", "hello", agent="configmodel", model="opus")
+    # Claude's way: any model goes to session/set_config_option; the harness decides.
+    s = service.start_session("c", "hello", harness="configmodel", model="opus")
     assert s.model == "opus"
     assert service.wait_state("c", "idle").last_message == "echo: hello"
 
@@ -91,7 +91,7 @@ def test_stopping_the_runner_leaves_sessions_resumable(service: Service) -> None
 
 def test_a_session_that_never_started_cant_be_resumed(service: Service) -> None:
     with pytest.raises(ClientError, match="sign-in is missing or expired"):
-        service.start_session("n", agent="nosignin")
+        service.start_session("n", harness="nosignin")
     s = service.status("n")
     assert s.state == "failed" and s.agent_session_id is None
     with pytest.raises(ClientError, match="never started") as e:

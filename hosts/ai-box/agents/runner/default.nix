@@ -1,6 +1,6 @@
 # The agent runner: every coding agent session on ai-box, over the Agent Client Protocol (ACP).
 #
-# One service holds every session: it starts the agent's own ACP server for each one
+# One service holds every session: it starts the harness's own ACP server for each one
 # (claude-agent-acp, `agy acp`) and serves a local API on a unix socket. `agent` is its CLI and
 # the service (`agent serve`): sessions, and jobs (a session named after a title, its task file the
 # first message). ./README.md says what it is and how it behaves; the API is in
@@ -14,10 +14,10 @@
 # It's a user service of the agent's user, not part of the Hermes gateway, so a gateway restart
 # (every switch that touches it) leaves sessions running. A switch doesn't restart it either
 # (keep-old); `agent restart` applies a new runner (the service exits with 75, and systemd starts
-# the current version). A restart or a boot ends the agents' processes, not their sessions: the
+# the current version). A restart or a boot ends the harness processes, not their sessions: the
 # records stay, and the next message resumes the agent's own session (session/resume).
 #
-# Each vendor directory declares its agent here (aiBox.agents.runner.agents.<name>): command,
+# Each vendor directory declares its harness here (aiBox.agents.runner.harnesses.<name>): command,
 # environment, mode, transcript path. The runner itself knows only ACP.
 {
   config,
@@ -31,25 +31,27 @@ let
   state = "${cfg.stateDir}/agent-runner";
   secretsEnv = "/run/hermes-secrets/env";
 
-  agentsFile = pkgs.writeText "agent-runner-agents.json" (
+  harnessesFile = pkgs.writeText "agent-runner-harnesses.json" (
     builtins.toJSON {
       default = runnerCfg.default;
-      agents = lib.mapAttrs (_: a: {
-        inherit (a)
+      harnesses = lib.mapAttrs (_: h: {
+        inherit (h)
           command
           env
           mode
           model
           transcript
           ;
-        pass_env = a.passEnv;
-        claude_trust_file = a.claudeTrustFile;
-        compact_window_env = a.compactWindowEnv;
-      }) runnerCfg.agents;
-      refused_env = lib.unique (lib.concatMap (a: a.refusedEnv) (lib.attrValues runnerCfg.agents));
-      # The service runs with UMask 0077; its agents keep a user service's usual 0022, since
+        pass_env = h.passEnv;
+        claude_trust_file = h.claudeTrustFile;
+        compact_window_env = h.compactWindowEnv;
+      }) runnerCfg.harnesses;
+      refused_env = lib.unique (
+        lib.concatMap (h: h.refusedEnv) (lib.attrValues runnerCfg.harnesses)
+      );
+      # The service runs with UMask 0077; its harnesses keep a user service's usual 0022, since
       # they write files in repositories others read (Caddy serves sites from them).
-      agent_umask = "0022";
+      harness_umask = "0022";
       parked_notify_seconds = runnerCfg.notifyUnansweredAfter * 60;
     }
   );
@@ -99,8 +101,8 @@ let
       "AGENT_RUNNER_STATE"
       state
       "--set-default"
-      "AGENT_RUNNER_AGENTS"
-      "${agentsFile}"
+      "AGENT_RUNNER_HARNESSES"
+      "${harnessesFile}"
       "--set-default"
       "AGENT_RUNNER_NOTIFY"
       "notify-alex"
@@ -108,10 +110,10 @@ let
     meta.mainProgram = "agent";
   };
 
-  # The service gets only the secrets its agents pass through (the subscription token), read from
+  # The service gets only the secrets its harnesses pass through (the subscription token), read from
   # the secrets file, which may not be there yet at boot: user services can't wait for
   # hermes-secrets, a system unit. It fails if one is still missing after 5 minutes.
-  passEnv = lib.unique (lib.concatMap (a: a.passEnv) (lib.attrValues runnerCfg.agents));
+  passEnv = lib.unique (lib.concatMap (h: h.passEnv) (lib.attrValues runnerCfg.harnesses));
   serve = pkgs.writeShellScript "agent-runner-serve" ''
     set -euo pipefail
     for _ in $(seq 60); do [ -r ${secretsEnv} ] && break; sleep 5; done
@@ -138,7 +140,7 @@ in
       type = lib.types.str;
       default = config.aiBox.defaultProvider;
       defaultText = lib.literalExpression "config.aiBox.defaultProvider";
-      description = "The agent a session gets when `start` names none.";
+      description = "The harness a session gets when `start` names none.";
     };
     socket = lib.mkOption {
       type = lib.types.str;
@@ -151,14 +153,14 @@ in
       default = 30;
       description = "Minutes a permission or question may wait for an answer before Alex is told (once per request).";
     };
-    agents = lib.mkOption {
-      description = "The agents the runner can start, one per vendor directory.";
+    harnesses = lib.mkOption {
+      description = "The harnesses the runner can start, one per vendor directory.";
       type = lib.types.attrsOf (
         lib.types.submodule {
           options = {
             command = lib.mkOption {
               type = lib.types.listOf lib.types.str;
-              description = "The agent's ACP server, speaking ACP on stdio.";
+              description = "The harness's ACP server, speaking ACP on stdio.";
             };
             env = lib.mkOption {
               type = lib.types.attrsOf lib.types.str;
@@ -167,7 +169,7 @@ in
             passEnv = lib.mkOption {
               type = lib.types.listOf lib.types.str;
               default = [ ];
-              description = "Variables from the secrets file the agent gets (its sign-in); a session fails if one is missing.";
+              description = "Variables from the secrets file the harness gets (its sign-in); a session fails if one is missing.";
             };
             refusedEnv = lib.mkOption {
               type = lib.types.listOf lib.types.str;
@@ -177,17 +179,17 @@ in
             mode = lib.mkOption {
               type = lib.types.nullOr lib.types.str;
               default = null;
-              description = "The mode every session is set to (session/set_mode); null keeps the agent's default.";
+              description = "The mode every session is set to (session/set_mode); null keeps the harness's default.";
             };
             model = lib.mkOption {
               type = lib.types.nullOr lib.types.str;
               default = null;
-              description = "The model a session gets when its start names none (a full id the agent offers); null keeps the agent's own.";
+              description = "The model a session gets when its start names none (a full id the harness offers); null keeps the harness's own.";
             };
             transcript = lib.mkOption {
               type = lib.types.nullOr lib.types.str;
               default = null;
-              description = "Where the agent writes a session's transcript: {session_id}, {cwd}, {cwd_slug}.";
+              description = "Where the harness writes a session's transcript: {session_id}, {cwd}, {cwd_slug}.";
             };
             claudeTrustFile = lib.mkOption {
               type = lib.types.nullOr lib.types.str;
@@ -197,7 +199,7 @@ in
             compactWindowEnv = lib.mkOption {
               type = lib.types.nullOr lib.types.str;
               default = null;
-              description = "The variable the agent reads its compaction window from; its value (from `env`, or a session's own) is in the session's record.";
+              description = "The variable the harness reads its compaction window from; its value (from `env`, or a session's own) is in the session's record.";
             };
           };
         }
@@ -210,7 +212,7 @@ in
 
     aiBox.state.paths.${state} = {
       backup = "cache";
-      why = "The agent runner's session records and event logs (agents/runner): the index from a session's name to the agent's own session and transcript, so a session resumes after a reboot. Transcripts themselves live with each agent (~/.claude, ~/.gemini).";
+      why = "The agent runner's session records and event logs (agents/runner): the index from a session's name to the harness's own session and transcript, so a session resumes after a reboot. Transcripts themselves live with each harness (~/.claude, ~/.gemini).";
     };
 
     home-manager.users.${cfg.user}.systemd.user.services.agent-runner = {
@@ -225,16 +227,16 @@ in
         Environment = [
           "PATH=/run/wrappers/bin:/etc/profiles/per-user/${cfg.user}/bin:/run/current-system/sw/bin"
           "LANG=C.UTF-8"
-          # Its cgroup is its own: a caller in it is one of its agents' processes (peers.py).
+          # Its cgroup is its own: a caller in it is one of its harnesses' processes (peers.py).
           "AGENT_RUNNER_OWN_CGROUP=1"
         ];
         # Its socket, records and event logs (tool outputs, file contents) are its user's only;
-        # the user's group has other members (caddy). Agents get 0022 back (agents file).
+        # the user's group has other members (caddy). Harnesses get 0022 back (harnesses file).
         UMask = "0077";
         WorkingDirectory = cfg.stateDir;
         Restart = "on-failure";
         RestartSec = 5;
-        # Stopping ends every agent (they run in the service's cgroup); sessions stay resumable.
+        # Stopping ends every harness (they run in the service's cgroup); sessions stay resumable.
         TimeoutStopSec = 30;
       };
       Install.WantedBy = [ "default.target" ];

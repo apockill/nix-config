@@ -4,7 +4,7 @@ The API is HTTP/1.1 on the runner's unix socket, one request per connection, JSO
 transport and who may call: README.md), e.g. `curl --unix-socket <socket>
 http://runner/v1/sessions` (the host is ignored). The routes (api.py):
 
-  GET  /v1/agents                               AgentList
+  GET  /v1/harnesses                            HarnessList
   GET  /v1/sessions                             SessionList, oldest first
   POST /v1/sessions                             StartRequest -> 201 SessionStatus
   GET  /v1/sessions/{name}                      SessionStatus
@@ -48,7 +48,7 @@ class StartRequest(Strict):
     name: str
     dir: str
     task: str | None = None
-    agent: str | None = None
+    harness: str | None = None
     model: str | None = None
     mode: str | None = None
     resume: str | None = None
@@ -90,7 +90,7 @@ class SessionFields(Strict):
     secret-ish, tokens a caller passed)."""
 
     name: str
-    agent: str
+    harness: str
     dir: str
     created_at: float
     state: State
@@ -112,7 +112,7 @@ class SessionFields(Strict):
     turns: int = 0
     queued: list[str] = []
     limit: Limit | None = None
-    # Null: the agent's own default.
+    # Null: the harness's own default.
     compact_window: int | None = None
     allow_runner: bool = False
     failed_turns: int = 0
@@ -150,9 +150,9 @@ class SessionList(Strict):
     sessions: list[SessionSummary]
 
 
-class AgentList(Strict):
+class HarnessList(Strict):
     default: str
-    agents: list[str]
+    harnesses: list[str]
 
 
 class Output(Strict):

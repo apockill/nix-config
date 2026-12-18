@@ -23,9 +23,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
 from .api_types import (
-    AgentList,
     EmptyRequest,
     ErrorBody,
+    HarnessList,
     Output,
     Restarting,
     RestartRequest,
@@ -136,10 +136,10 @@ class Api:
             asyncio.get_running_loop().call_later(0.2, self.stop.set)
             return Restarting()
 
-        @app.get("/v1/agents", responses=fails())
-        async def agents() -> AgentList:
-            return AgentList(
-                default=r.config.default_agent, agents=sorted(r.config.agents)
+        @app.get("/v1/harnesses", responses=fails())
+        async def harnesses() -> HarnessList:
+            return HarnessList(
+                default=r.config.default_harness, harnesses=sorted(r.config.harnesses)
             )
 
         @app.get("/v1/sessions", responses=fails())

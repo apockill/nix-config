@@ -57,7 +57,7 @@ class Runner:
             reason = f"its session.json can't be read: {broken.error}"
             record = Record(
                 name=broken.name,
-                agent=self.config.default_agent,
+                harness=self.config.default_harness,
                 dir="/",
                 created_at=0.0,
                 state="failed",
@@ -119,16 +119,16 @@ class Runner:
         return session
 
     def check(self, req: StartRequest) -> str:
-        """What the schema can't say about a start; the agent it gets."""
+        """What the schema can't say about a start; the harness it gets."""
         if not NAME_PATTERN.fullmatch(req.name):
             raise RunnerError(
                 "name: lowercase letters, digits and dashes, starting with a letter or digit"
                 " (`agent start` makes one from a title)"
             )
-        agent = req.agent or self.config.default_agent
-        if agent not in self.config.agents:
+        harness = req.harness or self.config.default_harness
+        if harness not in self.config.harnesses:
             raise RunnerError(
-                f"agent must be one of {', '.join(sorted(self.config.agents))}"
+                f"harness must be one of {', '.join(sorted(self.config.harnesses))}"
             )
         if not Path(req.dir).is_absolute() or not Path(req.dir).is_dir():
             raise RunnerError("dir: an existing folder, as an absolute path")
@@ -137,19 +137,19 @@ class Runner:
                 raise RunnerError(f"env: {key!r} isn't a variable name")
             if key in self.config.refused_env:
                 raise RunnerError(
-                    f"env: {key} would switch the agent off its subscription; refused"
+                    f"env: {key} would switch the harness off its subscription; refused"
                 )
-        window = self.config.agents[agent].compact_window_env
+        window = self.config.harnesses[harness].compact_window_env
         if (
             window
             and window in (req.env or {})
             and not (req.env or {})[window].isdigit()
         ):
             raise RunnerError(f"env: {window} must be a whole number of tokens")
-        return agent
+        return harness
 
     async def start(self, req: StartRequest) -> Session:
-        agent = self.check(req)
+        harness = self.check(req)
         if old := self.sessions.get(req.name):
             if old.record.state not in ENDED:
                 raise RunnerError(
@@ -159,10 +159,10 @@ class Runner:
             self.store.remove(req.name)
         record = Record(
             name=req.name,
-            agent=agent,
+            harness=harness,
             dir=str(Path(req.dir).resolve()),
             created_at=time.time(),
-            model=req.model or self.config.agents[agent].model,
+            model=req.model or self.config.harnesses[harness].model,
             mode=req.mode,
             origin=req.origin,
             env=dict(req.env or {}),

@@ -36,7 +36,7 @@ from conftest import Service, dig, wait_for
 
 def test_start_runs_the_task_and_records_the_session(service: Service) -> None:
     s = service.start_session("job-1", "hello")
-    assert s.agent == "fake"
+    assert s.harness == "fake"
     sid = s.agent_session_id
     assert (
         s.transcript
@@ -60,24 +60,26 @@ def test_start_runs_the_task_and_records_the_session(service: Service) -> None:
 
 
 def test_mode_model_and_trust(service: Service) -> None:
-    service.start_session("job", "hello", agent="auto", model="small")
+    service.start_session("job", "hello", harness="auto", model="small")
     trust = json.loads((service.tmp / "claude.json").read_text())
     assert trust["projects"][str(service.tmp)]["hasTrustDialogAccepted"] is True
     with pytest.raises(CliError, match="no model 'huge'"):
-        service.start_session("job2", "hello", agent="auto", model="huge")
+        service.start_session("job2", "hello", harness="auto", model="huge")
     assert service.status("job2").state == "failed"
 
 
-def test_the_agents_default_model_unless_the_start_names_one(service: Service) -> None:
-    assert service.start_session("job", "hello", agent="withmodel").model == "small"
-    named = service.start_session("job2", "hello", agent="withmodel", model="big")
+def test_the_harnesss_default_model_unless_the_start_names_one(
+    service: Service,
+) -> None:
+    assert service.start_session("job", "hello", harness="withmodel").model == "small"
+    named = service.start_session("job2", "hello", harness="withmodel", model="big")
     assert named.model == "big"
     assert service.start_session("job3", "hello").model is None
 
 
 def test_a_missing_sign_in_fails_loudly(service: Service) -> None:
     with pytest.raises(CliError, match="sign-in is missing or expired"):
-        service.start_session("nope", "hello", agent="nosignin")
+        service.start_session("nope", "hello", harness="nosignin")
     assert service.status("nope").state == "failed"
     assert "nope (nosignin) failed" in wait_for(
         lambda: service.notified.exists() and service.notified.read_text()
@@ -155,7 +157,7 @@ def test_a_message_during_a_turn_is_queued_then_sent(service: Service) -> None:
 
 
 def test_steering_goes_into_the_running_turn(service: Service) -> None:
-    service.start_session("steer", "slow", agent="steering")
+    service.start_session("steer", "slow", harness="steering")
     service.wait_state("steer", "running")
     assert service.client.send("steer", "also this").delivery == "steered"
     service.call("POST", "/v1/sessions/steer/cancel", {})
@@ -206,9 +208,9 @@ def test_environment_refusals_and_pass_through(
         )
         # pass_env is required: no token, no session.
         with pytest.raises(CliError, match="no PASSED_TOKEN"):
-            service.start_session("t", "env", agent="token")
+            service.start_session("t", "env", harness="token")
         os.environ["PASSED_TOKEN"] = "tok"
-        service.start_session("t2", "env", agent="token")
+        service.start_session("t2", "env", harness="token")
         assert service.wait_state("t2", "idle").last_message.endswith(
             "PASSED_TOKEN=tok"
         )
@@ -274,8 +276,8 @@ def test_sessions_outlive_a_runner_restart_and_resume(service: Service) -> None:
 def test_bad_requests(service: Service) -> None:
     with pytest.raises(CliError, match="name: lowercase"):
         service.start_session("Bad Name")
-    with pytest.raises(CliError, match="agent must be one of"):
-        service.start_session("x", agent="nobody")
+    with pytest.raises(CliError, match="harness must be one of"):
+        service.start_session("x", harness="nobody")
     with pytest.raises(CliError, match="no session named ghost"):
         service.status("ghost")
     with pytest.raises(CliError, match="has no open request"):

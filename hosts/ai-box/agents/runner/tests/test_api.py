@@ -47,10 +47,10 @@ def refused(
     return e.value
 
 
-def test_agents(service: Service) -> None:
-    assert service.call("GET", "/v1/agents") == {
+def test_harnesses(service: Service) -> None:
+    assert service.call("GET", "/v1/harnesses") == {
         "default": "fake",
-        "agents": [
+        "harnesses": [
             "auto",
             "configmodel",
             "fake",
@@ -288,7 +288,7 @@ def test_the_schema_lists_every_route_with_its_models(service: Service) -> None:
             assert "422" not in op["responses"], path
     assert routes == {
         "POST /v1/restart": ("RestartRequest", "200 Restarting"),
-        "GET /v1/agents": ("-", "200 AgentList"),
+        "GET /v1/harnesses": ("-", "200 HarnessList"),
         "GET /v1/sessions": ("-", "200 SessionList"),
         "POST /v1/sessions": ("StartRequest", "201 SessionStatus"),
         "GET /v1/events": ("-", "200 application/x-ndjson"),

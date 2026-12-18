@@ -11,7 +11,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from .api_types import (
-    AgentList,
+    HarnessList,
     Output,
     Restarting,
     Sent,
@@ -127,8 +127,8 @@ class Client:
             raise ClientError(f"the runner sent an odd event: {e}") from e
 
     # The calls (api_types.py)
-    def agents(self) -> AgentList:
-        return self.typed(AgentList, "GET", "/v1/agents")
+    def harnesses(self) -> HarnessList:
+        return self.typed(HarnessList, "GET", "/v1/harnesses")
 
     def sessions(self) -> SessionList:
         return self.typed(SessionList, "GET", "/v1/sessions")
