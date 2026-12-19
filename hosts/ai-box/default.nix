@@ -40,10 +40,11 @@
   # agent-runner (which keeps old sessions alive across switches) picks up the new default.
   aiBox.defaultProvider = "claude"; # "claude" | "antigravity"
 
-  # Alex: coding jobs (agent-runner, and so coder cards and Sculpt builders) default to
-  # Gemini Neon High, while the chat stays on aiBox.defaultProvider. `--harness`/`--model` on a
-  # start still override. Run `agent restart` after the switch for the runner to pick it up.
-  aiBox.agents.runner.default = "antigravity";
+  # Alex: coding jobs (agent-runner, and so coder cards and Sculpt builders) default to Claude
+  # (12-19, "switch to using Claude quota for agents"; was Antigravity on Gemini Neon High). The
+  # chat stays on aiBox.defaultProvider. `--harness`/`--model` on a start still override. Run
+  # `agent restart` after the switch for the runner to pick it up.
+  aiBox.agents.runner.default = "claude";
   aiBox.agents.runner.harnesses.antigravity.model = "gemini-4-neon-high";
 
   boot.loader.systemd-boot.enable = true;
