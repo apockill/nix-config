@@ -1,7 +1,7 @@
 """What every record of the runner's own is built on: pydantic models, strict at the boundaries.
 
 The ACP messages are the SDK's models (agent-client-protocol); everything else the runner reads or
-writes (the agents file, session records, events, the API's bodies) is a `Strict` model: unknown
+writes (the harnesses file, session records, events, the API's bodies) is a `Strict` model: unknown
 fields are an error and no value is coerced into another type.
 """
 

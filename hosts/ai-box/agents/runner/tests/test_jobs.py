@@ -40,7 +40,7 @@ def test_start_request_from_a_task_file(tmp_path: Path) -> None:
             dir=str(tmp_path),
             task_file=str(task),
             model="opus",
-            agent="antigravity",
+            harness="antigravity",
         ),
         environ,
     )
@@ -50,7 +50,7 @@ def test_start_request_from_a_task_file(tmp_path: Path) -> None:
     # Only the passed variables: the caller's tools and temp folder.
     assert req.env == {"PATH": "/the/callers/path", "TMPDIR": "/tmp/x"}
     assert req.origin == "job: Sites: the thing"
-    assert (req.model, req.agent) == ("opus", "antigravity")
+    assert (req.model, req.harness) == ("opus", "antigravity")
 
 
 def test_start_request_options(tmp_path: Path) -> None:

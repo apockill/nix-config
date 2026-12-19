@@ -46,7 +46,7 @@ class JobSpec(Strict):
     dir: str
     task_file: str | None = None
     task: str | None = None
-    agent: str | None = None
+    harness: str | None = None
     model: str | None = None
     mode: str | None = None
     resume: str | None = None
@@ -71,7 +71,7 @@ def start_request(spec: JobSpec, environ: Mapping[str, str]) -> StartRequest:
         name=name,
         dir=str(folder.resolve()),
         task=task,
-        agent=spec.agent,
+        harness=spec.harness,
         model=spec.model,
         mode=spec.mode,
         resume=spec.resume,

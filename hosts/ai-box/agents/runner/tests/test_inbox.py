@@ -67,8 +67,8 @@ def test_the_agent_withdraws_its_request(service: Service) -> None:
     assert service.wait_state("w", "idle").pending == []
 
 
-def test_a_load_only_agent_resumes_with_its_history_muted(service: Service) -> None:
-    service.start_session("l", "hello", agent="loadonly")
+def test_a_load_only_harness_resumes_with_its_history_muted(service: Service) -> None:
+    service.start_session("l", "hello", harness="loadonly")
     service.wait_state("l", "idle")
     service.stop()
     service.start()

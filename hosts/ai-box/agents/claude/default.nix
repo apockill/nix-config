@@ -2,7 +2,7 @@
 #   claude-code.nix  the claude CLI (current release), config in ~/.claude
 #   acp.nix          claude-agent-acp, Claude Code as an ACP server for the agent runner
 #   (here)           user settings, the links to the shared AGENTS.md and skills, the runner's
-#                    agent "claude"
+#                    harness "claude"
 { config, pkgs, ... }:
 let
   cfg = config.services.hermes-agent;
@@ -26,7 +26,7 @@ in
   };
 
   # Sessions through the runner (../runner): Claude Code's own binary, on the subscription token.
-  aiBox.agents.runner.agents.claude = {
+  aiBox.agents.runner.harnesses.claude = {
     command = [ "${acp}/bin/claude-agent-acp" ];
     env = {
       CLAUDE_CONFIG_DIR = claudeDir;

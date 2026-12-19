@@ -1,5 +1,5 @@
 """What the tests share: the runner's service in a thread, on a scratch socket and state folder,
-with the stand-in agent (fake_acp_agent.py) as its agents."""
+with the stand-in agent (fake_acp_agent.py) as its harnesses."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def wait_for[T](
     raise AssertionError(f"timed out waiting for {check}")
 
 
-def fake_agent(**env: str) -> JsonObject:
+def fake_harness(**env: str) -> JsonObject:
     return {
         "command": [sys.executable, FAKE],
         "env": {**env},
@@ -69,13 +69,13 @@ def bodies[B: BaseModel](events: list[Event], kind: type[B]) -> list[B]:
 class Service:
     """The runner's service in a thread of its own."""
 
-    def __init__(self, tmp: Path, agents: JsonObject) -> None:
+    def __init__(self, tmp: Path, harnesses: JsonObject) -> None:
         self.tmp = tmp
         self.socket = tmp / "run" / "sock"
         self.state = tmp / "state"
         self.notified = tmp / "notified.txt"
-        self.agents_file = tmp / "agents.json"
-        self.agents_file.write_text(json.dumps(agents))
+        self.harnesses_file = tmp / "harnesses.json"
+        self.harnesses_file.write_text(json.dumps(harnesses))
         self.client = Client(str(self.socket))
         self.thread: threading.Thread | None = None
         self.exit_code: int | None = None
@@ -83,7 +83,7 @@ class Service:
     @property
     def settings(self) -> Settings:
         notify = ["sh", "-c", f'printf "%s\\n" "$1" >> {self.notified}', "notify"]
-        return Settings(self.socket, self.state, self.agents_file, notify)
+        return Settings(self.socket, self.state, self.harnesses_file, notify)
 
     def start(self) -> None:
         loop = asyncio.new_event_loop()
@@ -102,7 +102,7 @@ class Service:
 
     def answers(self) -> bool:
         try:
-            self.client.agents()
+            self.client.harnesses()
         except ClientError:
             return False
         return True
@@ -143,14 +143,14 @@ class Service:
         return [json.loads(line) for line in log.read_text().splitlines()]
 
 
-AGENTS: JsonObject = {
-    "steering": fake_agent(FAKE_STEERING="1"),
-    "nosignin": fake_agent(FAKE_AUTH="fail-new"),
-    "loadonly": fake_agent(FAKE_LOAD_ONLY="1"),
-    "configmodel": fake_agent(FAKE_CONFIG_MODEL="1"),
-    "token": {**fake_agent(), "pass_env": ["PASSED_TOKEN"]},
-    "windowed": {**fake_agent(), "compact_window_env": "WINDOW"},
-    "withmodel": {**fake_agent(), "model": "small"},
+HARNESSES: JsonObject = {
+    "steering": fake_harness(FAKE_STEERING="1"),
+    "nosignin": fake_harness(FAKE_AUTH="fail-new"),
+    "loadonly": fake_harness(FAKE_LOAD_ONLY="1"),
+    "configmodel": fake_harness(FAKE_CONFIG_MODEL="1"),
+    "token": {**fake_harness(), "pass_env": ["PASSED_TOKEN"]},
+    "windowed": {**fake_harness(), "compact_window_env": "WINDOW"},
+    "withmodel": {**fake_harness(), "model": "small"},
 }
 
 
@@ -160,14 +160,14 @@ def service(tmp_path: Path) -> Iterator[Service]:
         tmp_path,
         {
             "default": "fake",
-            "agents": {
-                "fake": fake_agent(FAKE_LOG=str(tmp_path / "fake.log")),
+            "harnesses": {
+                "fake": fake_harness(FAKE_LOG=str(tmp_path / "fake.log")),
                 "auto": {
-                    **fake_agent(),
+                    **fake_harness(),
                     "mode": "auto",
                     "claude_trust_file": str(tmp_path / "claude.json"),
                 },
-                **AGENTS,
+                **HARNESSES,
             },
             "refused_env": ["ANTHROPIC_API_KEY"],
         },

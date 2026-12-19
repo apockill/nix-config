@@ -61,7 +61,7 @@ in
     # permission prompts for headless runner sessions (kept off the wrapped `agy` binary itself,
     # since hermes-antigravity-subscription relies on omitting it to deny agy tools during Hermes
     # inference turns).
-    aiBox.agents.runner.agents.antigravity = {
+    aiBox.agents.runner.harnesses.antigravity = {
       command = [
         "${agy}/bin/agy"
         "acp"

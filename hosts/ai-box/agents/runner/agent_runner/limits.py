@@ -77,18 +77,18 @@ class LimitNotices:
     """Alex hears of a limit once per reset, whichever session hits it first."""
 
     told: set[tuple[str, float]] = field(default_factory=set)
-    # A limit without a reset time: when Alex was last told, per agent.
+    # A limit without a reset time: when Alex was last told, per harness.
     told_unknown: dict[str, float] = field(default_factory=dict)
 
-    def first(self, agent: str, limit: Limit, now: float) -> bool:
+    def first(self, harness: str, limit: Limit, now: float) -> bool:
         if limit.resets_at is None:
-            if now - self.told_unknown.get(agent, -UNKNOWN_LIMIT_NOTICE_SECONDS) < (
+            if now - self.told_unknown.get(harness, -UNKNOWN_LIMIT_NOTICE_SECONDS) < (
                 UNKNOWN_LIMIT_NOTICE_SECONDS
             ):
                 return False
-            self.told_unknown[agent] = now
+            self.told_unknown[harness] = now
             return True
-        key = (agent, limit.resets_at)
+        key = (harness, limit.resets_at)
         if key in self.told:
             return False
         self.told.add(key)

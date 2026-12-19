@@ -16,7 +16,7 @@ from acp.schema import InitializeResponse
 
 from .agent import AUTH_REQUIRED, AgentExited, AgentProcess, agent_env
 from .bus import EventBus
-from .config import AgentSpec, Config
+from .config import Config, HarnessSpec
 from .errors import RunnerError
 from .events import (
     ENDED,
@@ -42,7 +42,7 @@ from .vendors import trust_folder
 
 @dataclass(frozen=True)
 class Services:
-    """What every session shares: the agents, the event bus, the way to tell Alex (and what
+    """What every session shares: the harnesses, the event bus, the way to tell Alex (and what
     limits Alex has heard of), and who's calling (the runner's name for its sessions' marker).
     """
 
@@ -77,8 +77,8 @@ class Session(Turns):
         self.tasks: set[asyncio.Task[None]] = set()
 
     @property
-    def spec(self) -> AgentSpec:
-        return self.services.config.agents[self.record.agent]
+    def spec(self) -> HarnessSpec:
+        return self.services.config.harnesses[self.record.harness]
 
     @property
     @override
@@ -138,7 +138,7 @@ class Session(Turns):
         self.set_state("failed", reason)
         self.emit(Failed(message=reason))
         self.tell_alex(
-            f"agent-runner: session {self.name} ({self.record.agent}) failed: {reason}"
+            f"agent-runner: session {self.name} ({self.record.harness}) failed: {reason}"
         )
         if self.agent:
             await self.agent.terminate()
@@ -178,9 +178,7 @@ class Session(Turns):
         if isinstance(error, RequestError) and error.code == AUTH_REQUIRED:
             said = self.last_text.strip()
             hint = f" ({said[:300]})" if said else ""
-            return (
-                f"the {self.record.agent} sign-in is missing or expired: {error}{hint}"
-            )
+            return f"the {self.record.harness} sign-in is missing or expired: {error}{hint}"
         tail = self.agent.stderr_tail() if self.agent else ""
         return f"{doing}: {error}" + (f" (agent stderr: {tail})" if tail else "")
 
@@ -204,18 +202,18 @@ class Session(Turns):
         if spec.claude_trust_file:
             trust_folder(Path(spec.claude_trust_file), rec.dir)
         self.files.folder.mkdir(parents=True, exist_ok=True)
-        env = agent_env(rec.agent, spec, rec.env, config.refused_env, os.environ)
+        env = agent_env(rec.harness, spec, rec.env, config.refused_env, os.environ)
         env.update(marker(rec.name, self.services.peers.runner))
         if spec.compact_window_env and (window := env.get(spec.compact_window_env)):
             rec.compact_window = int(window)
         self.waiting.clear()
-        umask = int(config.agent_umask, 8) if config.agent_umask else None
+        umask = int(config.harness_umask, 8) if config.harness_umask else None
         self.agent = agent = await AgentProcess.spawn(
             spec.command, rec.dir, env, self.files.agent_log, self, umask
         )
         self.spawn(self.watch(agent))
         wanted = Wanted(
-            agent=rec.agent,
+            harness=rec.harness,
             dir=rec.dir,
             resume=resume,
             mode=rec.mode,

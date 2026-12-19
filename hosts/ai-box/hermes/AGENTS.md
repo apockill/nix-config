@@ -91,18 +91,18 @@ about the change.
   metered billing.
 - **Run coding jobs with `agent`:** `agent start "<project>: <job>" <dir>
   <task-file>` starts the job as a session on the agent runner (`hosts/ai-box/agents/runner`;
-  `agent --help` has every verb) on the runner's default agent and model (`aiBox.agents.runner` in `hosts/ai-box/default.nix`:
-  Antigravity on Gemini Neon High; override with `--agent claude|antigravity` and `--model` only
+  `agent --help` has every verb) on the runner's default harness and model (`aiBox.agents.runner` in `hosts/ai-box/default.nix`:
+  Antigravity on Gemini Neon High; override with `--harness claude|antigravity` and `--model` only
   when asked). Wait on it with `agent wait <session>` (a background
   process with notify: it wakes you on a done marker printed since its last prompt, a question, a
   usage limit (`LIMITED <resets_at>`), a quiet job or its end; on `TIMEOUT` the job still runs, so
   wait again or stop it), follow it with `agent peek`, steer with `agent send`, answer a
   permission request or question it shows with `agent answer`, end it with `agent stop` once it
   is done. It runs outside the gateway, so your restarts don't touch it; after a reboot `agent
-  send` resumes it. If the agent can't start or its sign-in has expired, `agent start` fails with
+  send` resumes it. If the harness can't start or its sign-in has expired, `agent start` fails with
   the reason and Alex gets a Discord note: tell him what you were starting, never fall back to
   another route. Jobs run with the vendor's defaults (Alex: the best agentic experience, the same
-  for every agent): don't give a job a model, effort, mode, compaction window or tool fence of
+  for every harness): don't give a job a model, effort, mode, compaction window or tool fence of
   your own unless Alex asked for it or there is an engineering reason, and say which in the
   brief (Sculpt's builders are the example: a 200k compaction window). A change that could cost
   agent quality goes to Alex for review first. A job's own processes can't use `agent` (the

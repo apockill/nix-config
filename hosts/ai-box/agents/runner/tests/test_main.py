@@ -15,7 +15,7 @@ def test_serve_takes_no_arguments(capsys: pytest.CaptureFixture[str]) -> None:
 def test_serve_needs_its_settings(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    for name in ("AGENT_RUNNER_SOCKET", "AGENT_RUNNER_STATE", "AGENT_RUNNER_AGENTS"):
+    for name in ("AGENT_RUNNER_SOCKET", "AGENT_RUNNER_STATE", "AGENT_RUNNER_HARNESSES"):
         monkeypatch.delenv(name, raising=False)
     assert main(["serve"]) == 1
     assert "AGENT_RUNNER_SOCKET isn't set" in capsys.readouterr().err

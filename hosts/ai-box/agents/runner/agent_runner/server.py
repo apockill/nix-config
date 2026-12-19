@@ -1,12 +1,12 @@
 """`agent serve`: the service, the API served by uvicorn on the unix socket. Its settings come
 from the environment (default.nix sets them):
 
-AGENT_RUNNER_SOCKET  the API's unix socket
-AGENT_RUNNER_STATE   the state folder: sessions/<name>/{session.json,events.jsonl,agent.log}
-AGENT_RUNNER_AGENTS  the agents file (JSON)
-AGENT_RUNNER_NOTIFY  the command that tells Alex when a session fails (message as last argument)
-AGENT_RUNNER_OWN_CGROUP  1 in the service: its cgroup is its own, so a caller in it is inside a
-                     session (peers.py)
+AGENT_RUNNER_SOCKET     the API's unix socket
+AGENT_RUNNER_STATE      the state folder: sessions/<name>/{session.json,events.jsonl,agent.log}
+AGENT_RUNNER_HARNESSES  the harnesses file (JSON)
+AGENT_RUNNER_NOTIFY     the command that tells Alex when a session fails (message as last argument)
+AGENT_RUNNER_OWN_CGROUP 1 in the service: its cgroup is its own, so a caller in it is inside a
+                        session (peers.py)
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ class SettingMissing(Exception):
 class Settings:
     socket: Path
     state: Path
-    agents: Path
+    harnesses: Path
     notify: list[str]
     own_cgroup: bool = False
 
@@ -64,7 +64,7 @@ class Settings:
         return cls(
             Path(need("AGENT_RUNNER_SOCKET")),
             Path(need("AGENT_RUNNER_STATE")),
-            Path(need("AGENT_RUNNER_AGENTS")),
+            Path(need("AGENT_RUNNER_HARNESSES")),
             need("AGENT_RUNNER_NOTIFY").split(),
             environ.get("AGENT_RUNNER_OWN_CGROUP") == "1",
         )
@@ -122,7 +122,7 @@ async def serve(settings: Settings, stop: asyncio.Event | None = None) -> int:
     """
     peers = Peers(str(settings.socket), settings.own_cgroup)
     runner = Runner(
-        Config.load(settings.agents),
+        Config.load(settings.harnesses),
         Store(settings.state),
         Notifier(settings.notify),
         peers,

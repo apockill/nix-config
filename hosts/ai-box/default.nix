@@ -41,10 +41,10 @@
   aiBox.defaultProvider = "claude"; # "claude" | "antigravity"
 
   # Alex: coding jobs (agent-runner, and so coder cards and Sculpt builders) default to
-  # Gemini Neon High, while the chat stays on aiBox.defaultProvider. `--agent`/`--model` on a
+  # Gemini Neon High, while the chat stays on aiBox.defaultProvider. `--harness`/`--model` on a
   # start still override. Run `agent restart` after the switch for the runner to pick it up.
   aiBox.agents.runner.default = "antigravity";
-  aiBox.agents.runner.agents.antigravity.model = "gemini-4-neon-high";
+  aiBox.agents.runner.harnesses.antigravity.model = "gemini-4-neon-high";
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.systemd-boot.configurationLimit = 10;

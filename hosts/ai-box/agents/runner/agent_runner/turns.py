@@ -161,7 +161,7 @@ class Turns(Inbox):
         self.save()
         if self.record.failed_turns == REPEATED_FAILURES:
             self.tell_alex(
-                f"agent-runner: session {self.name} ({self.record.agent}): its last"
+                f"agent-runner: session {self.name} ({self.record.harness}): its last"
                 f" {REPEATED_FAILURES} turns failed; the last: {message[:300]}"
             )
 
@@ -171,10 +171,10 @@ class Turns(Inbox):
         self.record.limit = limit
         self.save()
         now = time.time()
-        if self.limit_notices.first(self.record.agent, limit, now):
+        if self.limit_notices.first(self.record.harness, limit, now):
             queued = f"; {len(self.queue)} queued messages wait" if self.queue else ""
             self.tell_alex(
-                f"agent-runner: {self.record.agent} hit its {describe(limit)}: session"
+                f"agent-runner: {self.record.harness} hit its {describe(limit)}: session"
                 f" {self.name} is limited (sends are refused until then){queued}"
             )
         if limit.resets_at is not None:

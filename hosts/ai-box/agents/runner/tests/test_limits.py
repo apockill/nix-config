@@ -82,7 +82,7 @@ def test_describe() -> None:
     )
 
 
-def test_once_per_reset_per_agent() -> None:
+def test_once_per_reset_per_harness() -> None:
     notices = LimitNotices()
     first = Limit(resets_at=1000.0, kind="five_hour")
     assert notices.first("claude", first, 10.0)

@@ -38,7 +38,7 @@ class Record(StrictMutable):
     """A session's record (session.json)."""
 
     name: str
-    agent: str
+    harness: str
     dir: str
     created_at: float
     state: State = "starting"
@@ -48,7 +48,7 @@ class Record(StrictMutable):
     mode: str | None = None
     # Who started it: free text such as "job: <title>", "sculpt: <project>".
     origin: str | None = None
-    # Extra environment for the agent, as given to `start` (kept for resumes).
+    # Extra environment for the harness, as given to `start` (kept for resumes).
     env: dict[str, str] = {}
     # `_meta` for session/new (vendor options, e.g. Claude's disallowed tools); kept for resumes.
     session_meta: JsonObject | None = None
@@ -62,7 +62,7 @@ class Record(StrictMutable):
     queued: list[str] = []
     # The usage limit the last turn hit; cleared by a turn that ends well.
     limit: Limit | None = None
-    # The context window the agent compacts at (its compact_window_env), when it has one.
+    # The context window the harness compacts at (its compact_window_env), when it has one.
     compact_window: int | None = None
     # Whether the session's own processes may use the runner's API (start or answer sessions).
     allow_runner: bool = False
@@ -104,8 +104,22 @@ class SessionFiles:
         write_private(self.record, record.model_dump_json(indent=2) + "\n")
 
     def load(self) -> Record:
-        """The record; OSError, or ValidationError (not JSON, or doesn't fit)."""
-        return Record.model_validate_json(self.record.read_text())
+        """The record; OSError, or ValidationError (not JSON, or doesn't fit).
+
+        Records written before the agent -> harness rename carry `"agent"` instead of
+        `"harness"`; migrate them in place on load so existing sessions keep working.
+        """
+        raw = self.record.read_text()
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return Record.model_validate_json(raw)
+        if isinstance(data, dict) and "agent" in data and "harness" not in data:
+            data["harness"] = data.pop("agent")
+            record = Record.model_validate(data)
+            self.save(record)
+            return record
+        return Record.model_validate(data)
 
     def append(self, event: Event) -> None:
         """Log an event; a failure is reported, not raised (the event still goes out live)."""

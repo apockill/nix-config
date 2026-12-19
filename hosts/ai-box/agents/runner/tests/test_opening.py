@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from agent_runner.config import AgentSpec
+from agent_runner.config import HarnessSpec
 from agent_runner.errors import RunnerError
 from agent_runner.opening import Wanted, open_session
 from conftest import dig
@@ -16,10 +16,10 @@ from fakes import SPEC, Peer, fake_log, odd, opener, run
 def test_a_new_session_with_mode_and_model(tmp_path: Path) -> None:
     async def test() -> None:
         peer = Peer()
-        spec = AgentSpec(
+        spec = HarnessSpec(
             command=["fake"], mode="auto", transcript="/t/{session_id}.jsonl"
         )
-        wanted = Wanted(agent="fake", dir=str(tmp_path), model="small", meta={"x": 1})
+        wanted = Wanted(harness="fake", dir=str(tmp_path), model="small", meta={"x": 1})
         agent, opened = await opener(tmp_path, peer, wanted, spec)()
         sid = opened.session_id
         assert opened.transcript == f"/t/{sid}.jsonl"
@@ -55,7 +55,7 @@ def test_a_new_session_with_mode_and_model(tmp_path: Path) -> None:
 
 def test_a_model_as_a_config_option(tmp_path: Path) -> None:
     async def test() -> None:
-        wanted = Wanted(agent="fake", dir=str(tmp_path), model="small")
+        wanted = Wanted(harness="fake", dir=str(tmp_path), model="small")
         agent, opened = await opener(tmp_path, Peer(), wanted, FAKE_CONFIG_MODEL="1")()
         last = fake_log(tmp_path)[-1]
         assert last["method"] == "session/set_config_option"
@@ -69,12 +69,12 @@ def test_a_model_as_a_config_option(tmp_path: Path) -> None:
     run(test)
 
 
-def test_a_model_the_agent_lacks_fails_after_the_session_is_known(
+def test_a_model_the_harness_lacks_fails_after_the_session_is_known(
     tmp_path: Path,
 ) -> None:
     async def test() -> None:
         peer = Peer()
-        wanted = Wanted(agent="fake", dir=str(tmp_path), model="huge")
+        wanted = Wanted(harness="fake", dir=str(tmp_path), model="huge")
         with pytest.raises(
             RunnerError, match="fake has no model 'huge'; it has: big, small"
         ):
@@ -89,7 +89,7 @@ def test_a_model_the_agent_lacks_fails_after_the_session_is_known(
 def test_resume(tmp_path: Path) -> None:
     async def test() -> None:
         peer = Peer()
-        wanted = Wanted(agent="fake", dir=str(tmp_path), resume="old-id")
+        wanted = Wanted(harness="fake", dir=str(tmp_path), resume="old-id")
         agent, opened = await opener(tmp_path, peer, wanted)()
         assert opened.session_id == "old-id"
         resume = fake_log(tmp_path)[1]
@@ -108,7 +108,7 @@ def test_resume(tmp_path: Path) -> None:
 def test_load_replays_history_muted(tmp_path: Path) -> None:
     async def test() -> None:
         peer = Peer()
-        wanted = Wanted(agent="fake", dir=str(tmp_path), resume="old-id")
+        wanted = Wanted(harness="fake", dir=str(tmp_path), resume="old-id")
         agent, _opened = await opener(tmp_path, peer, wanted, FAKE_LOAD_ONLY="1")()
         assert fake_log(tmp_path)[1]["method"] == "session/load"
         assert peer.muted == [True, False]
@@ -120,10 +120,10 @@ def test_load_replays_history_muted(tmp_path: Path) -> None:
     run(test)
 
 
-def test_an_agent_that_cannot_resume(tmp_path: Path) -> None:
+def test_a_harness_that_cannot_resume(tmp_path: Path) -> None:
     async def test() -> None:
         agent = await odd(tmp_path, "bare")
-        wanted = Wanted(agent="odd", dir=str(tmp_path), resume="old-id")
+        wanted = Wanted(harness="odd", dir=str(tmp_path), resume="old-id")
         peer = Peer()
         with pytest.raises(RunnerError, match="odd can't resume a session over ACP"):
             await open_session(agent, SPEC, wanted, peer.mute, peer.create)

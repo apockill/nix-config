@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from acp.schema import PermissionOption
 from agent_runner.api_types import (
-    AgentList,
     EmptyRequest,
     ErrorBody,
+    HarnessList,
     Output,
     Restarting,
     RestartRequest,
@@ -29,7 +29,7 @@ from pydantic import BaseModel, ValidationError
 def record() -> Record:
     return Record(
         name="job",
-        agent="claude",
+        harness="claude",
         dir="/w",
         created_at=1.0,
         state="idle",
@@ -47,7 +47,7 @@ def test_public_reports_env_names_only() -> None:
     assert out["agent_session_id"] == "sid" and out["turns"] == 2
     assert list(out) == [
         "name",
-        "agent",
+        "harness",
         "dir",
         "created_at",
         "state",
@@ -164,11 +164,11 @@ def test_lists_and_small_answers() -> None:
     )
     data = SessionList(sessions=[summary]).model_dump(mode="json")
     assert SessionList.model_validate(data) == SessionList(sessions=[summary])
-    assert AgentList(
-        default="claude", agents=["antigravity", "claude"]
+    assert HarnessList(
+        default="claude", harnesses=["antigravity", "claude"]
     ).model_dump() == {
         "default": "claude",
-        "agents": ["antigravity", "claude"],
+        "harnesses": ["antigravity", "claude"],
     }
     assert Sent.model_validate({"delivery": "steered"}).delivery == "steered"
     refused(

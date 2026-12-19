@@ -165,7 +165,7 @@ def test_agy_sets_one_of_its_models() -> None:
         choose_model("antigravity", setup(models=models), "s", "c")
 
 
-def test_an_agent_without_a_model_choice() -> None:
+def test_a_harness_without_a_model_choice() -> None:
     with pytest.raises(RunnerError, match="x offers no model choice over ACP"):
         choose_model("x", setup(configOptions=[option("m", "mode")]), "s", "m")
 

@@ -117,7 +117,7 @@ def test_a_session_may_not_use_the_runner_unless_allowed(service: Service) -> No
     service.start_session("hermes-job", allow_runner=True)
     service.wait_state("hermes-job", "idle")
     assert service.status("hermes-job").allow_runner is True
-    out = said(service, "hermes-job", f"call {service.socket} /v1/agents")
+    out = said(service, "hermes-job", f"call {service.socket} /v1/harnesses")
     assert out.startswith("HTTP/1.1 200") and '"default":"fake"' in out
     # From outside every session (the tests themselves): allowed.
     assert service.status("builder").allow_runner is False
