@@ -11,7 +11,7 @@
 # filament preset is copied from. Preset::filament_options() and the override keys PresetBundle
 # sets to nil are plain string lists, read from the same version's source (nixpkgs' patches to it
 # only touch the build). premerge-report.json lists, per template, what it applied and what it
-# left to the parent; for 02.08.00.50 that's every key, as every template value is a 2- or
+# left to the parent; for BBL 02.08.00.06 that's every key, as every template value is a 2- or
 # 4-entry list and every default a 1-entry one.
 #
 # The root of the filament chains (fdm_filament_common) also gets every filament setting at that

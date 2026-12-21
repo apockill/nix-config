@@ -6,10 +6,6 @@
     };
 
     nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
-    # Newer packages for single services only, never the whole system: ai-box's
-    # printer (hosts/ai-box/printer) takes bambuddy and bambu-studio from it,
-    # and its llama-server (hosts/ai-box/llama-cpp.nix) llama-cpp.
-    nixpkgs-unstable.url = "github:nixos/nixpkgs/nixpkgs-unstable";
     nix-vscode-extensions = {
       url = "github:nix-community/nix-vscode-extensions";
       inputs.nixpkgs.follows = "nixpkgs";
