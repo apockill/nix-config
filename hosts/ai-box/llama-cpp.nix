@@ -1,11 +1,8 @@
 # Local LLM service running llama.cpp with CUDA (sm_87) on the Jetson AGX Orin.
 # Serves Gemma 4 26B-A4B for background scheduled jobs with a 256K context window.
 #
-# llama.cpp is the release's 1.0.0, which has the SWA checkpoint fix (ggml-org/llama.cpp#23981,
-# b9473; before it, restoring a context checkpoint into the SWA cache aborted with "checkpoint
-# size mismatch" once a few slots were busy). It's built from its own instance of the release
-# with jetpack-nixos's nixpkgs arguments plus cuda_compat: the release's CUDA is 12.9, which
-# JetPack 6's 12.6 driver runs only through cuda_compat, and the system's pkgs leaves it off.
+# Built from its own nixpkgs instance with cuda_compat, which the system's pkgs leaves off:
+# 26.11's CUDA 12.9 runs on JetPack 6's 12.6 driver only through it.
 {
   config,
   inputs,

@@ -171,11 +171,8 @@ in
           and it holds the topic's state, docs and open questions.
         '';
       };
-      # Alex wants every Hermes-native tool on Discord. An explicit list opts in the ones Hermes
-      # keeps off by default (discord, discord_admin, kanban, stt, video, video_gen, x_search)
-      # on top of the platform's usual set (context_engine needs no entry: since v1.0.3 it is on
-      # whenever context.engine names a plugin engine); a tool whose provider or key is
-      # missing stays hidden on its own.
+      # Alex wants every Hermes-native tool on Discord: this opts in the ones Hermes keeps off
+      # by default; a tool whose provider or key is missing stays hidden on its own.
       platform_toolsets.discord = [
         "hermes-discord"
         "kanban"
@@ -184,8 +181,7 @@ in
         "video_gen"
         "x_search"
       ];
-      # One gateway for the default profile, as the box has always run: Hermes defaults both to
-      # true. They were only in the on-disk config.yaml, which a fresh box regenerates without them.
+      # One gateway for the default profile (Hermes defaults both to true).
       gateway = {
         multiplex_profiles = false;
         auto_multiplex_migration = false;
@@ -289,11 +285,8 @@ in
     '';
   };
 
-  # Since v1.0.8 the module sets up ~/.hermes as the hermes user, which can't write the
-  # directories older modules made as root (scripts/, hooks/): the monitor scripts would stop
-  # updating. Hand them to hermes first, and drop the discord-thread-close hook, a root-made
-  # leftover of the thread closing that discord-tool dropped (8f5f828). One-time: remove once
-  # this has run on ai-box.
+  # One-time (remove once it has run): Hermes v1.0.8 sets up ~/.hermes as the hermes user, so
+  # hand it the root-made scripts/ and hooks/, and drop a stale root-made hook.
   system.activationScripts.hermes-home-owner = lib.stringAfter [ "users" ] ''
     if [ ! -L ${hermesHome}/hooks ]; then
       rm -rf ${hermesHome}/hooks/discord-thread-close

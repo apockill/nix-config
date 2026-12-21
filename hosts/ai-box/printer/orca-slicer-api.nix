@@ -30,8 +30,7 @@ buildNpmPackage {
       --replace-fail "app.listen(port, () => {" "app.listen(Number(port), process.env.HOST ?? \"0.0.0.0\", () => {"
   '';
 
-  # The unit tests, the filament map's among them (Bambuddy's half is maziggy/bambuddy#3270,
-  # ./default.nix); vitest is already a dev dependency.
+  # Its unit tests (vitest is already a dev dependency).
   doCheck = true;
   checkPhase = ''
     runHook preCheck

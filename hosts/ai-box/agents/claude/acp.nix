@@ -4,11 +4,9 @@
 # prompt, tools and settings; the deltas from the interactive CLI are in the spike's findings
 # (workspace designs/agent-agnostic-spike.md).
 #
-# nixpkgs has it (26.11: 0.107.0), but it must bundle the SDK for the claude that claude-code-nix
-# gives us (./skew.nix), so it is pinned here, built the same way (nixpkgs' pkgs/by-name/cl/
-# claude-agent-acp). To update: pick the release whose SDK names the CLI's version (its
-# package-lock.json's claude-agent-sdk, whose claudeCodeVersion is on npm), lock claude-code-nix
-# to that CLI, set both hashes to lib.fakeHash, build, and copy the hashes nix reports.
+# Pinned here (not nixpkgs') because its bundled SDK must match claude-code-nix's CLI (./skew.nix).
+# To update: lock claude-code-nix to the CLI version the release's SDK names, set both hashes to
+# lib.fakeHash, build, and copy the hashes nix reports.
 {
   lib,
   buildNpmPackage,
