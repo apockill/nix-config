@@ -181,11 +181,6 @@ in
         "video_gen"
         "x_search"
       ];
-      # One gateway for the default profile (Hermes defaults both to true).
-      gateway = {
-        multiplex_profiles = false;
-        auto_multiplex_migration = false;
-      };
 
       # Scheduled jobs only read, check, summarize, and report back: no
       # terminal, files, browser (which carries the vault), or delegation.
