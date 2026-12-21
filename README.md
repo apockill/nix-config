@@ -13,6 +13,11 @@ Everything in this set up is likely not "Strictly Correct (TM)", since it's my f
 | `users/alex/` | Alex's account, shared by every host. |
 | `users/alex/home/common/` | Home profile used everywhere (git, direnv, CLI tooling). |
 | `users/alex/home/desktop/` | Home profile for GNOME machines (dconf, VS Code, browsers). |
+| `non-nix/` | Fallback configs for non-Nix Linux (`linux/`) and macOS (`mac/`). |
+| `distrobox-envs/` | Distrobox container images and validation tests. |
+| `tools/` | Personal Python CLI utilities (installed editable via `pipx`). |
+| `lint.nix` | Repo-wide Python lint check (`ruff`, `black`, `pyrefly`). |
+| `wallpapers/` | Desktop wallpapers referenced by GNOME/macOS configs. |
 
 Hosts:
 - `agilite`: personal Dell XPS 15 workstation (`just switch`).
@@ -21,10 +26,10 @@ Hosts:
 
 ## Steps
 
-Clone the repository and symlink nix configuration
+Clone the repository:
 ```shell
-git clone git@github.com:apockill/dotfiles.git
-cd dotfiles
+git clone git@github.com:apockill/nix-config.git
+cd nix-config
 ```
 
 To switch:
@@ -43,8 +48,8 @@ this via `gnome-firmware`, or:
 just update-firmware
 ```
 
-Finally, it's time to handle "Non-Nix State". This includes a few pipx packages, and a 
-local set of python tooling I use, stored under `./tools/. 
+Finally, it's time to handle "Non-Nix State". This includes a few pipx packages, and a
+local set of python tooling I use, stored under `./tools/`. 
 There's not really a good way to manage python executables that aren't on the nixpkgs, 
 so just run this command once:
 
@@ -84,15 +89,8 @@ just test-ubuntu-box
 ```
 
 ## Troubleshooting
-If you change vscode settings, and get an error from vscode:
-```
-Nov 23 14:05:19 agilite systemd[1]: home-manager-alex.service: Main process exited, code=exited, status=1/FAILURE
-Nov 23 14:05:19 agilite systemd[1]: home-manager-alex.service: Failed with result 'exit-code'.
-Nov 23 14:05:19 agilite systemd[1]: Failed to start Home Manager environment for alex.
-```
-
-What's happening is nix is trying to clobber an existing `settings.json.backup` file. You can fix this by:
-```
+Home Manager manages VS Code's `settings.json` and `keybindings.json` with `overwriteBackup = true` (`users/alex/default.nix`). If activation ever still fails due to a stale `.backup` file conflict, remove the conflicting backup and switch again:
+```shell
 rm /home/$USER/.config/Code/User/settings.json.backup
 just switch
 ```

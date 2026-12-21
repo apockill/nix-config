@@ -40,6 +40,7 @@ dconf dump / > .dconf-backup.ini
 # Load
 dconf load / < dconf_gnome_settings.conf
 dconf load / < dconf_paperwm_settings.conf
+dconf load / < dconf_switcher_settings.conf
 ```
 
 

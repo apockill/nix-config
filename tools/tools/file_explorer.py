@@ -37,7 +37,7 @@ class DemoFrame(Frame):
         self._details.custom_colour = "field"
         self._list = FileBrowser(
             Widget.FILL_FRAME,
-            str(Path("file_explorer").absolute()),
+            str(Path.cwd()),
             name="mc_list",
             on_select=self.popup,
             on_change=self.details,

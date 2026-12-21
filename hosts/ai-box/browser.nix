@@ -1,6 +1,6 @@
-# Headless Chromium with live-view via noVNC on a virtual X11 display (Xvfb).
-# Exposed to Hermes Agent over Chrome DevTools Protocol (CDP port 9222)
-# and to Alex via noVNC web streaming (port 6080 / browser.alexthiele.io).
+# Headless Chromium on a virtual X11 display (Xvfb) with x11vnc (127.0.0.1:5900).
+# Exposed to Hermes Agent over Chrome DevTools Protocol (CDP port 9222); web live-view
+# routing is handled separately through the sites/Caddy framework.
 {
   config,
   lib,

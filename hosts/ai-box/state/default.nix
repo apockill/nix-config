@@ -20,7 +20,7 @@
 #
 # Undeclared state is caught three ways: the build fails on incomplete
 # declarations, an hourly audit (./audit.py) reports undeclared paths to Alex
-# through the local cron model, and ai-box-reboot refuses to run while any
+# through Hermes's cron model, and ai-box-reboot refuses to run while any
 # exist.
 #
 # Backup classes:

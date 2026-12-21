@@ -7,7 +7,7 @@
 #   unauthenticated From: and automated senders (no-reply, bulk) even when
 #   allowlisted, and ignores everyone else.
 # - notify-alex: lets a session that didn't start on Discord (an email) post to
-#   Alex's DM. AGENTS.md: every allowlisted email gets a short Discord note.
+#   the Discord home channel. AGENTS.md: every allowlisted email gets a short Discord note.
 # - himalaya: the agent's own inbox from the terminal (skill agent-mail).
 #
 # Vault items: "AI Gmail App Password (IMAP)", "Email allowlist". 2FA backup

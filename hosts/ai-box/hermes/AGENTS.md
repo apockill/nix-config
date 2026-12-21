@@ -8,7 +8,7 @@
   config, this file, and SOUL.md: `hosts/ai-box/hermes/`.
 - You run as the system user `hermes`; your home and state are `/var/lib/hermes`.
   You have no general root access.
-- Disk: btrfs on a 1TB NVMe. `/` and `/home` are snapshotted hourly; `/nix`,
+- Disk: btrfs on a 1TB NVMe. `/persist` and `/home` are snapshotted hourly; `/nix`,
   `/var/log`, and `/var/lib/docker` are not.
 
 ## State: what survives, and how it's backed up
@@ -174,18 +174,14 @@ it.
   X11 display (`Xvfb :99` via `browser-xvfb.service`) with its persistent profile
   in `/var/lib/hermes/browser-profile`.
 - CDP is exposed on `http://127.0.0.1:9222`, configured as `browser.cdp_url`.
-- A live view of the desktop is streamed over HTML5 via noVNC on port 6080
-  (`browser-novnc.service`), exposed publicly at `browser.alexthiele.io` behind
-  Cloudflare Access.
-- **When blocked by a login, CAPTCHA, or 2FA:** send Alex the live view link
-  (`https://browser.alexthiele.io/vnc.html`), pause, wait for Alex to solve it,
-  then verify the page moved on.
+- VNC is served locally on `127.0.0.1:5900` (`browser-x11vnc.service`); any web
+  live-view is hosted through the `sites/` Caddy framework rather than a standalone
+  noVNC unit.
 
 ## Web Hosting & Cloudflare Access
 
 - **Tunnel:** `openclaw` tunnel (`cloudflared.service`), token in vault item
-  `Cloudflare Tunnel`. It routes `browser.alexthiele.io` to noVNC (port 6080)
-  and `*.alexthiele.io` to Caddy (port 80).
+  `Cloudflare Tunnel`. It routes `*.alexthiele.io` to Caddy (port 80).
 - **Web hosting,** with zero rebuilds; each app is served at `<address>.alexthiele.io`:
   - **Backend apps:** Caddy proxies to the running instance's socket,
     `/run/sites/<address>/app.sock`. Instances are declared in the sites repo's

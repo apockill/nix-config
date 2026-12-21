@@ -1,4 +1,5 @@
 import argparse
+import fnmatch
 import os
 import re
 import subprocess
@@ -18,7 +19,7 @@ _DEFAULT_IGNORES = (
     ".venv|"
     ".idea|"
     "llm_context.md|"
-    ".*.lock"
+    "*.lock"
 )
 
 _MAX_FILE_SIZE_BYTES = 1 * 1024 * 1024  # 1 MB
@@ -147,19 +148,13 @@ def extract_file_contexts(
         print(f"Warning: Start directory not found: {start_dir}", file=sys.stderr)
         return ""
 
-    # Create the regex patterns
+    # Create the regex patterns from pipe-separated glob patterns (same format as `tree -I`)
     ignore_regex = None
-    # 1. Split the input string by '|'
-    parts = ignore_patterns.split("|")
-    # 2. Escape each part to treat characters like '.' literally, and filter empty parts
-    escaped_parts = [part for part in parts if part]
-    if escaped_parts:
-        # 3. Join the escaped parts back with '|' to form the regex OR
-        joined_pattern = "|".join(escaped_parts)
-        # 4. Anchor the pattern to match the whole name
-        final_regex_pattern = f"^(?:{joined_pattern})$"
+    parts = [part for part in ignore_patterns.split("|") if part]
+    if parts:
+        joined_pattern = "|".join(fnmatch.translate(part) for part in parts)
         try:
-            ignore_regex = re.compile(final_regex_pattern)
+            ignore_regex = re.compile(joined_pattern)
         except re.error as e:
             print(
                 f"Warning: Invalid regex pattern derived from ignore string: {e}. Ignoring the pattern.",

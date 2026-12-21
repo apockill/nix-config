@@ -43,7 +43,7 @@ install-pipx-deps:
 build-ubuntu-box:
     cd distrobox-envs && \
     docker compose build && \
-    distrobox assemble  create
+    distrobox assemble create
 
 test-ubuntu-box:
     cd distrobox-envs/ubuntu-python/tests && \
