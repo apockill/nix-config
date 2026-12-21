@@ -294,9 +294,5 @@ in
       backup = "ephemeral";
       why = "Browser downloads; scratch.";
     };
-    "${hermes}/sites-ops-scratch" = {
-      backup = "ephemeral";
-      why = "Leftover watcher script of a finished ops job; scratch.";
-    };
   };
 }
