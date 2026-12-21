@@ -10,7 +10,10 @@
     # printer (hosts/ai-box/printer) takes bambuddy and bambu-studio from it,
     # and its llama-server (hosts/ai-box/llama-cpp.nix) llama-cpp.
     nixpkgs-unstable.url = "github:nixos/nixpkgs/nixpkgs-unstable";
-    nix-vscode-extensions.url = "github:jcszymansk/nix-vscode-extensions";
+    nix-vscode-extensions = {
+      url = "github:nix-community/nix-vscode-extensions";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
 
     antigravity-nix = {
       url = "github:jacopone/antigravity-nix";

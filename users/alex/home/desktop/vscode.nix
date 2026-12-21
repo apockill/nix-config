@@ -1,42 +1,22 @@
 {
   inputs,
   pkgs,
-  lib,
   config,
   ...
 }:
 let
-  marketplace =
-    inputs.nix-vscode-extensions.extensions.${pkgs.stdenv.hostPlatform.system}.vscode-marketplace;
+  marketplace = (pkgs.extend inputs.nix-vscode-extensions.overlays.default).vscode-marketplace;
 
-  # Some packages are unfree. The flake input evaluates it against a default (strict) nixpkgs.
-  # We override the license to 'MIT' here to bypass that check locally.
-  # For some reason, it's next to impossible to figure out how to get 'allowUnfree' to
-  # correctly propogate from my systems/default.nix
-  pylance = marketplace.ms-python.vscode-pylance.overrideAttrs (old: {
-    meta = old.meta // {
-      license = lib.licenses.mit;
-    };
-  });
-  cpptools = marketplace.ms-vscode.cpptools.overrideAttrs (old: {
-    meta = old.meta // {
-      license = lib.licenses.mit;
-    };
-  });
-  claudeCode = pkgs.vscode-utils.extensionFromVscodeMarketplace {
-    name = "claude-code";
-    publisher = "Anthropic";
-    version = "2.1.283";
-    arch = "linux-x64";
-    sha256 = "sha256-yUrFhJa/DkAQXH/0EZ3N0axloCNtrPvaFfmJ5/bnqRg=";
-    nativeBuildInputs = [ pkgs.autoPatchelfHook ];
-    buildInputs = [
+  # The Claude Code VS Code extension bundles a Linux binary that needs patchelf on NixOS.
+  claudeCode = marketplace.anthropic.claude-code.overrideAttrs (old: {
+    nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.autoPatchelfHook ];
+    buildInputs = (old.buildInputs or [ ]) ++ [
       pkgs.stdenv.cc.cc.lib
       pkgs.glib
       pkgs.libsecret
       pkgs.alsa-lib
     ];
-  };
+  });
 in
 {
   programs.vscode = {
@@ -78,11 +58,11 @@ in
 
         # --- Python Suite ---
         ms-python.python
-        pylance
+        ms-python.vscode-pylance
         ms-python.debugpy
 
         # --- C++ Suite ---
-        cpptools
+        ms-vscode.cpptools
         llvm-vs-code-extensions.vscode-clangd
 
         # --- Nix & DevOps ---
