@@ -9,7 +9,7 @@
   hardware.graphics = {
     enable = true;
 
-    # If you want virtualisation.docker.enableNvidia=True, you need this flag
+    # Required for 32-bit OpenGL/Vulkan apps (Steam, Wine, etc.)
     enable32Bit = true;
   };
 
@@ -30,14 +30,10 @@
     # Experimental and only works on modern Nvidia GPUs (Turing or newer).
     powerManagement.finegrained = false;
 
-    # Use the NVidia open source kernel module (not to be confused with the
+    # Use the NVIDIA open source kernel module (not to be confused with the
     # independent third-party "nouveau" open source driver).
-    # Support is limited to the Turing and later architectures. Full list of
-    # supported GPUs is at:
-    # https://github.com/NVIDIA/open-gpu-kernel-modules#compatible-gpus
-    # Only available from driver 515.43.04+
-    # Currently alpha-quality/buggy, so false is currently the recommended setting.
-    open = false;
+    # Recommended by NVIDIA and NixOS for Turing and later architectures (RTX 4070 is Ada Lovelace).
+    open = true;
 
     # Enable the Nvidia settings menu,
     # accessible via `nvidia-settings`.

@@ -39,8 +39,6 @@
   # List packages installed in system profile. To search, run:
   # $ nix search wget
   environment.systemPackages = with pkgs; [
-    nautilus-open-any-terminal
-
     # CLI tools for development
     xhost
     distrobox
@@ -69,8 +67,7 @@
     # Alternative package managers
     pipx
 
-    # Firmware updates
-    fwupd
+    # Firmware updates (fwupd is already added by services.fwupd.enable)
     gnome-firmware
   ];
 }

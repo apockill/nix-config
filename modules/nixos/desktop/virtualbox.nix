@@ -1,5 +1,6 @@
-{ inputs, pkgs, ... }: {
-  users.extraGroups.vboxusers.members = [ "alex" ];
+{ ... }:
+{
+  users.groups.vboxusers.members = [ "alex" ];
   virtualisation = {
     virtualbox.host.enable = true;
     # If USB is not needed, comment this out. It may cause frequent recompilations.

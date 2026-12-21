@@ -42,8 +42,8 @@
 
     # Wallpaper
     "org/gnome/desktop/background" = {
-      picture-uri = "file:///home/alex/dotfiles/wallpapers/7680x2160-wallpaper.png";
-      picture-uri-dark = "file:///home/alex/dotfiles/wallpapers/7680x2160-wallpaper.png";
+      picture-uri = "file://${../../../../wallpapers/7680x2160-wallpaper.png}";
+      picture-uri-dark = "file://${../../../../wallpapers/7680x2160-wallpaper.png}";
       picture-options = "centered";
     };
 
@@ -106,12 +106,14 @@
 
       close = [ "<Super>q" ];
     };
-    # Disable the default "<Super>#" opening applications on the app toolbar
+    # Disable the default "<Super>#" opening applications on the app toolbar,
+    # and disable the default screenshot UI binding (Flameshot is bound to Print below)
     "org/gnome/shell/keybindings" = {
       switch-to-application-1 = [ ];
       switch-to-application-2 = [ ];
       switch-to-application-3 = [ ];
       switch-to-application-4 = [ ];
+      show-screenshot-ui = [ ];
     };
 
     ### APPLICATION SHORTCUTS
@@ -132,10 +134,6 @@
       name = "Take Screenshot with Flameshot";
       command = "script --command 'flameshot gui'";
       binding = "Print";
-    };
-    "org/gnome/shell/keybindings" = {
-      # Disable default screenshot binding
-      show-screenshot-ui = [ ];
     };
 
     # File Explorer
