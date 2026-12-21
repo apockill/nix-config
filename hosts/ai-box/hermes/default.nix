@@ -285,18 +285,6 @@ in
     '';
   };
 
-  # One-time (remove once it has run): Hermes v1.0.8 sets up ~/.hermes as the hermes user, so
-  # hand it the root-made scripts/ and hooks/, and drop a stale root-made hook.
-  system.activationScripts.hermes-home-owner = lib.stringAfter [ "users" ] ''
-    if [ ! -L ${hermesHome}/hooks ]; then
-      rm -rf ${hermesHome}/hooks/discord-thread-close
-    fi
-    for d in ${hermesHome}/scripts ${hermesHome}/hooks; do
-      if [ -d "$d" ] && [ ! -L "$d" ]; then chown ${cfg.user}:${cfg.group} "$d"; fi
-    done
-  '';
-  system.activationScripts.hermes-agent-setup.deps = [ "hermes-home-owner" ];
-
   system.activationScripts.hermes-instructions = lib.stringAfter [ "hermes-agent-setup" ] ''
     mkdir -p ${stampDir}
     chmod 0700 ${stampDir}
