@@ -1,11 +1,11 @@
 # Local LLM service running llama.cpp with CUDA (sm_87) on the Jetson AGX Orin.
 # Serves Gemma 4 26B-A4B for background scheduled jobs with a 256K context window.
 #
-# llama.cpp comes from nixpkgs-unstable. The release's b9190 aborts restoring a context
-# checkpoint into the SWA cache once a few slots are busy with prompts over the 1024-token
-# window ("checkpoint size mismatch", ggml-org/llama.cpp#23720, fixed by #23981 in b9473).
-# The unstable instance gets jetpack-nixos's nixpkgs arguments, as the system's pkgs does, so
-# it builds against the Orin's CUDA (CUDA 12 with cuda_compat, sm_87), not unstable's default.
+# llama.cpp is the release's 1.0.0, which has the SWA checkpoint fix (ggml-org/llama.cpp#23981,
+# b9473; before it, restoring a context checkpoint into the SWA cache aborted with "checkpoint
+# size mismatch" once a few slots were busy). It's built from its own instance of the release
+# with jetpack-nixos's nixpkgs arguments plus cuda_compat: the release's CUDA is 12.9, which
+# JetPack 6's 12.6 driver runs only through cuda_compat, and the system's pkgs leaves it off.
 {
   config,
   inputs,
@@ -19,15 +19,13 @@ let
     inherit (jetpack) majorVersion;
     socType = inputs.jetpack-nixos.lib.socTypeForSom jetpack.som;
   };
-  unstable = import inputs.nixpkgs-unstable {
+  cudaPkgs = import inputs.nixpkgs {
     inherit (pkgs.stdenv.hostPlatform) system;
     inherit (jetpackArgs) overlays;
     config = jetpackArgs.config // {
       cudaSupport = true;
       # The CUDA libraries' licences.
       allowUnfree = true;
-      # CUDA 12.9 on JetPack 6's 12.6 driver goes through cuda_compat, as in the system's pkgs.
-      # Unlike 26.05, unstable leaves it out unless asked.
       enableCudaDriverCompat = true;
     };
   };
@@ -35,7 +33,7 @@ in
 {
   services.llama-cpp = {
     enable = true;
-    package = unstable.llama-cpp.override { cudaSupport = true; };
+    package = cudaPkgs.llama-cpp;
     # Each setting is passed as `--<name> <value>`.
     settings = {
       host = "127.0.0.1";
