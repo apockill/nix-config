@@ -104,22 +104,8 @@ class SessionFiles:
         write_private(self.record, record.model_dump_json(indent=2) + "\n")
 
     def load(self) -> Record:
-        """The record; OSError, or ValidationError (not JSON, or doesn't fit).
-
-        Records written before the agent -> harness rename carry `"agent"` instead of
-        `"harness"`; migrate them in place on load so existing sessions keep working.
-        """
-        raw = self.record.read_text()
-        try:
-            data = json.loads(raw)
-        except ValueError:
-            return Record.model_validate_json(raw)
-        if isinstance(data, dict) and "agent" in data and "harness" not in data:
-            data["harness"] = data.pop("agent")
-            record = Record.model_validate(data)
-            self.save(record)
-            return record
-        return Record.model_validate(data)
+        """The record; OSError, or ValidationError (not JSON, or doesn't fit)."""
+        return Record.model_validate_json(self.record.read_text())
 
     def append(self, event: Event) -> None:
         """Log an event; a failure is reported, not raised (the event still goes out live)."""

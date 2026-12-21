@@ -44,55 +44,6 @@ def test_a_record_saves_and_loads(tmp_path: Path) -> None:
     assert stat.S_IMODE(files.record.stat().st_mode) == 0o600
 
 
-def test_a_pre_rename_record_migrates_in_place(tmp_path: Path) -> None:
-    files = SessionFiles(tmp_path / "job")
-    files.folder.mkdir()
-    old = {
-        "name": "job",
-        "agent": "claude",
-        "dir": "/w",
-        "created_at": 1795000000.0,
-        "state": "offline",
-        "reason": "the runner restarted; a message resumes it",
-        "model": "haiku",
-        "mode": None,
-        "origin": "job: Job",
-        "env": {"PATH": "/bin"},
-        "session_meta": None,
-        "agent_session_id": "9c32",
-        "transcript": "/t.jsonl",
-        "title": None,
-        "updated_at": 1795000042.5,
-        "turns": 1,
-    }
-    files.record.write_text(json.dumps(old))
-    loaded = files.load()
-    assert loaded.harness == "claude"
-    assert loaded.agent_session_id == "9c32" and loaded.state == "offline"
-    # Migrated in place on disk: "agent" became "harness", and the rest stayed field for field.
-    written = json.loads(files.record.read_text())
-    expected = {"harness" if k == "agent" else k: v for k, v in old.items()}
-    assert {k: written[k] for k in expected} == expected
-    assert "agent" not in written
-    assert list(written)[: len(expected)] == list(expected)
-    assert {k: written[k] for k in list(written)[len(expected) :]} == {
-        "queued": [],
-        "limit": None,
-        "compact_window": None,
-        "allow_runner": False,
-        "failed_turns": 0,
-        "misfits": 0,
-        "notify_error": None,
-    }
-    # Record itself has no alias, and a record carrying both fields is rejected.
-    with pytest.raises(ValidationError):
-        Record.model_validate(old)
-    both = {**old, "harness": "antigravity"}
-    files.record.write_text(json.dumps(both))
-    with pytest.raises(ValidationError):
-        files.load()
-
-
 def test_the_event_log(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     files = SessionFiles(tmp_path / "job")
     assert list(files.read_events()) == []
