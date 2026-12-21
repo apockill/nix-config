@@ -4,7 +4,7 @@ What a prompt does depends on its text (see `turn`). FAKE_AUTH=fail-new makes se
 sign-in is missing, as `agy acp` does; the prompt "auth" fails the turn the same way, as
 claude-agent-acp does with a bad token. FAKE_STEERING=1 advertises steering. FAKE_LOAD_ONLY=1
 advertises session/load but not session/resume (as agy does) and replays a message on load.
-FAKE_CONFIG_MODEL=1 offers models as a config option (as Claude does). FAKE_LOG names a file that
+FAKE_NO_MODEL=1 omits the model config option. FAKE_LOG names a file that
 gets every message the agent receives.
 
 Turns that fail as claude-agent-acp 0.108 fails them (v2/outcome.js, result-end.js): "limit <t>"
@@ -327,28 +327,15 @@ def main() -> None:
                 )
                 continue
             result: dict[str, Json] = {"sessionId": str(uuid.uuid4())}
-            if os.environ.get("FAKE_CONFIG_MODEL"):
+            if not os.environ.get("FAKE_NO_MODEL"):
                 result["configOptions"] = [model_option("big")]
-            else:
-                result["models"] = {
-                    "currentModelId": "big",
-                    "availableModels": [
-                        {"modelId": "big", "name": "Big"},
-                        {"modelId": "small", "name": "Small"},
-                    ],
-                }
             send({"jsonrpc": "2.0", "id": rid, "result": result})
         elif method == "session/resume":
             send(
                 {
                     "jsonrpc": "2.0",
                     "id": rid,
-                    "result": {
-                        "models": {
-                            "currentModelId": "big",
-                            "availableModels": [{"modelId": "small", "name": "Small"}],
-                        }
-                    },
+                    "result": {"configOptions": [model_option("big")]},
                 }
             )
         elif method == "session/load":
@@ -356,9 +343,24 @@ def main() -> None:
             say(params["sessionId"], "history")
             send({"jsonrpc": "2.0", "id": rid, "result": {}})
         elif method == "session/set_config_option":
-            option = model_option(params["value"])
-            send({"jsonrpc": "2.0", "id": rid, "result": {"configOptions": [option]}})
-        elif method in ("session/set_mode", "session/set_model"):
+            val = params["value"]
+            if not os.environ.get("FAKE_CONFIG_MODEL") and val not in ("big", "small"):
+                send(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": rid,
+                        "error": {
+                            "code": -32602,
+                            "message": f"fake has no model {val!r}; it has: big, small",
+                        },
+                    }
+                )
+            else:
+                option = model_option(val)
+                send(
+                    {"jsonrpc": "2.0", "id": rid, "result": {"configOptions": [option]}}
+                )
+        elif method == "session/set_mode":
             send({"jsonrpc": "2.0", "id": rid, "result": {}})
         elif method == "_session/steering":
             send({"jsonrpc": "2.0", "id": rid, "result": {"outcome": "injected"}})

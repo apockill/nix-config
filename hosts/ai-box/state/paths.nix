@@ -42,16 +42,6 @@ in
       backup = "host";
       why = "SSH host key (public half).";
     };
-    "/etc/ssh/ssh_host_mldsa44_ed25519_key" = {
-      file = true;
-      backup = "host";
-      why = "SSH host key (post-quantum hybrid, generated since NixOS 26.11); a new box gets its own.";
-    };
-    "/etc/ssh/ssh_host_mldsa44_ed25519_key.pub" = {
-      file = true;
-      backup = "host";
-      why = "SSH host key (public half).";
-    };
     "/var/lib/nixos" = {
       backup = "host";
       why = "NixOS uid/gid allocation map; must stay stable on this box or file ownership breaks.";

@@ -31,7 +31,7 @@ def test_a_new_session_with_mode_and_model(tmp_path: Path) -> None:
             "initialize",
             "session/new",
             "session/set_mode",
-            "session/set_model",
+            "session/set_config_option",
         ]
         init = log[0]["params"]
         assert dig(init, "protocolVersion") == 1
@@ -47,20 +47,8 @@ def test_a_new_session_with_mode_and_model(tmp_path: Path) -> None:
             "_meta": {"x": 1},
         }
         assert log[2]["params"] == {"sessionId": sid, "modeId": "auto"}
-        assert log[3]["params"] == {"sessionId": sid, "modelId": "small"}
-        await agent.terminate()
-
-    run(test)
-
-
-def test_a_model_as_a_config_option(tmp_path: Path) -> None:
-    async def test() -> None:
-        wanted = Wanted(harness="fake", dir=str(tmp_path), model="small")
-        agent, opened = await opener(tmp_path, Peer(), wanted, FAKE_CONFIG_MODEL="1")()
-        last = fake_log(tmp_path)[-1]
-        assert last["method"] == "session/set_config_option"
-        assert last["params"] == {
-            "sessionId": opened.session_id,
+        assert log[3]["params"] == {
+            "sessionId": sid,
             "configId": "model",
             "value": "small",
         }
@@ -69,16 +57,14 @@ def test_a_model_as_a_config_option(tmp_path: Path) -> None:
     run(test)
 
 
-def test_a_model_the_harness_lacks_fails_after_the_session_is_known(
+def test_a_model_failure_happens_after_the_session_is_known(
     tmp_path: Path,
 ) -> None:
     async def test() -> None:
         peer = Peer()
         wanted = Wanted(harness="fake", dir=str(tmp_path), model="huge")
-        with pytest.raises(
-            RunnerError, match="fake has no model 'huge'; it has: big, small"
-        ):
-            await opener(tmp_path, peer, wanted)()
+        with pytest.raises(RunnerError, match="fake offers no model choice over ACP"):
+            await opener(tmp_path, peer, wanted, FAKE_NO_MODEL="1")()
         # ...so the failed session can still be resumed.
         [(sid, _)] = peer.created
         assert sid

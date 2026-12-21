@@ -1,9 +1,9 @@
 """Where the harnesses differ: chosen by what each advertises over ACP or by the harnesses file,
 never by the harness's name.
 
-- Claude Code: its folder trust (the harnesses file's claude_trust_file), models as a config
-  option, steering (`_session/steering`, advertised in initialize's `_meta`).
-- Antigravity: models as session models, no steering (messages queue), resume by session/load.
+- Claude Code: its folder trust (the harnesses file's claude_trust_file), steering
+  (`_session/steering`, advertised in initialize's `_meta`).
+- Antigravity: no steering (messages queue), resume by session/load.
 """
 
 from __future__ import annotations
@@ -22,8 +22,6 @@ from acp.schema import (
     SessionConfigOptionSelect,
     SetSessionConfigOptionResponse,
     SetSessionConfigOptionSelectRequest,
-    SetSessionModelRequest,
-    SetSessionModelResponse,
 )
 from pydantic import BaseModel
 
@@ -115,8 +113,8 @@ class ModelChoice:
     """The request that sets a session's model, and the model of its answer."""
 
     method: str
-    params: SetSessionConfigOptionSelectRequest | SetSessionModelRequest
-    result: type[SetSessionConfigOptionResponse] | type[SetSessionModelResponse]
+    params: SetSessionConfigOptionSelectRequest
+    result: type[SetSessionConfigOptionResponse]
 
 
 def choose_model(
@@ -125,7 +123,7 @@ def choose_model(
     session_id: str,
     model: str,
 ) -> ModelChoice:
-    """How to give this session `model`: by its config option (Claude) or its models (agy)."""
+    """How to give this session `model`: via its ACP model config option."""
     option = next(
         (
             o
@@ -141,16 +139,5 @@ def choose_model(
                 sessionId=session_id, configId=option.id, value=model
             ),
             SetSessionConfigOptionResponse,
-        )
-    if setup.models:
-        available = [m.model_id for m in setup.models.available_models]
-        if model not in available:
-            raise RunnerError(
-                f"{harness} has no model {model!r}; it has: {', '.join(available)}"
-            )
-        return ModelChoice(
-            AGENT_METHODS["session_set_model"],
-            SetSessionModelRequest(sessionId=session_id, modelId=model),
-            SetSessionModelResponse,
         )
     raise RunnerError(f"{harness} offers no model choice over ACP")

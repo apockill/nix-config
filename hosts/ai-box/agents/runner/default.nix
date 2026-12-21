@@ -46,9 +46,7 @@ let
         claude_trust_file = h.claudeTrustFile;
         compact_window_env = h.compactWindowEnv;
       }) runnerCfg.harnesses;
-      refused_env = lib.unique (
-        lib.concatMap (h: h.refusedEnv) (lib.attrValues runnerCfg.harnesses)
-      );
+      refused_env = lib.unique (lib.concatMap (h: h.refusedEnv) (lib.attrValues runnerCfg.harnesses));
       # The service runs with UMask 0077; its harnesses keep a user service's usual 0022, since
       # they write files in repositories others read (Caddy serves sites from them).
       harness_umask = "0022";
@@ -70,10 +68,9 @@ let
       ];
     };
     build-system = [ py.setuptools ];
-    # The ACP Python SDK (agentclientprotocol/python-sdk, pinned in ./acp-sdk.nix) and the API's web
-    # stack, from nixpkgs.
+    # The ACP Python SDK (agentclientprotocol/python-sdk) and the API's web stack, from nixpkgs.
     dependencies = [
-      (import ./acp-sdk.nix py)
+      py.agent-client-protocol
       py.pydantic
       py.fastapi
       py.starlette

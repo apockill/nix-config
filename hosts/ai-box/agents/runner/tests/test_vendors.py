@@ -12,8 +12,6 @@ from acp.schema import (
     NewSessionResponse,
     SetSessionConfigOptionResponse,
     SetSessionConfigOptionSelectRequest,
-    SetSessionModelRequest,
-    SetSessionModelResponse,
 )
 from agent_runner import vendors
 from agent_runner.base import JsonObject, JsonValue
@@ -149,24 +147,6 @@ def test_a_boolean_option_is_not_a_model_choice() -> None:
     }
     with pytest.raises(RunnerError, match="offers no model choice"):
         choose_model("x", setup(configOptions=[boolean]), "s", "m")
-
-
-def test_agy_sets_one_of_its_models() -> None:
-    models: JsonObject = {
-        "currentModelId": "a",
-        "availableModels": [
-            {"modelId": "a", "name": "A"},
-            {"modelId": "b", "name": "B"},
-        ],
-    }
-    choice = choose_model("antigravity", setup(models=models), "s", "b")
-    assert (choice.method, choice.params, choice.result) == (
-        "session/set_model",
-        SetSessionModelRequest(sessionId="s", modelId="b"),
-        SetSessionModelResponse,
-    )
-    with pytest.raises(RunnerError, match="antigravity has no model 'c'; it has: a, b"):
-        choose_model("antigravity", setup(models=models), "s", "c")
 
 
 def test_a_harness_without_a_model_choice() -> None:
