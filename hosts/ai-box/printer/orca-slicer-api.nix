@@ -10,13 +10,13 @@
 }:
 buildNpmPackage {
   pname = "orca-slicer-api";
-  version = "1.0.0-unstable-2026-11-22";
+  version = "1.0.0-unstable-2026-12-14";
 
   src = fetchFromGitHub {
     owner = "maziggy";
     repo = "orca-slicer-api";
-    rev = "6ba12014216e39325e2f87fe51d728fa798d9118";
-    hash = "sha256-A1k6/ebUFFcaaDRx6Pq7kf0tHngz9WyV/1As3aWz8dY=";
+    rev = "a6357139e4d952186fd00983264db28d378d4e12";
+    hash = "sha256-dVlaJYnj/W3KVRbn6e3sClkg32b15P8VWyGZQ5Dfobc=";
   };
   npmDepsHash = "sha256-M2WWAID4WbD/N+Tyc+AiIjC4Fsdo/SD/9paghwRcmN4=";
   nodejs = nodejs_22;
@@ -30,12 +30,11 @@ buildNpmPackage {
       --replace-fail "app.listen(port, () => {" "app.listen(Number(port), process.env.HOST ?? \"0.0.0.0\", () => {"
   '';
 
-  # The filament map's unit test (Bambuddy's half is maziggy/bambuddy#3270, ./default.nix);
-  # vitest is already a dev dependency.
+  # Its unit tests (vitest is already a dev dependency).
   doCheck = true;
   checkPhase = ''
     runHook preCheck
-    npx vitest run tests/unit/filament-map.spec.ts
+    npx vitest run tests/unit
     runHook postCheck
   '';
 

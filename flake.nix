@@ -6,10 +6,6 @@
     };
 
     nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
-    # Newer packages for single services only, never the whole system: ai-box's
-    # printer (hosts/ai-box/printer) takes bambuddy and bambu-studio from it,
-    # and its llama-server (hosts/ai-box/llama-cpp.nix) llama-cpp.
-    nixpkgs-unstable.url = "github:nixos/nixpkgs/nixpkgs-unstable";
     nix-vscode-extensions = {
       url = "github:nix-community/nix-vscode-extensions";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -48,7 +44,7 @@
     # Alex's agent on ai-box. Pinned to a release: upstream treats Nix as a
     # best-effort platform and main can break. Its Python/Node build follows
     # its own nixpkgs, which is what upstream tests.
-    hermes-agent.url = "github:NousResearch/hermes-agent/v0.23.3";
+    hermes-agent.url = "github:NousResearch/hermes-agent/v1.0.8";
   };
 
   outputs =

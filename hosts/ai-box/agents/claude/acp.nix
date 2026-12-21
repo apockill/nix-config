@@ -4,8 +4,8 @@
 # prompt, tools and settings; the deltas from the interactive CLI are in the spike's findings
 # (workspace designs/agent-agnostic-spike.md).
 #
-# nixpkgs has it (unstable: 0.100.0), but this is the release the spike verified, built the same
-# way (nixpkgs' pkgs/by-name/cl/claude-agent-acp). To update: bump `version`, set both hashes to
+# Pinned here (not nixpkgs') because its bundled SDK must match claude-code-nix's CLI (./skew.nix).
+# To update: lock claude-code-nix to the CLI version the release's SDK names, set both hashes to
 # lib.fakeHash, build, and copy the hashes nix reports.
 {
   lib,
@@ -16,16 +16,16 @@
 }:
 buildNpmPackage (finalAttrs: {
   pname = "claude-agent-acp";
-  version = "0.109.1";
+  version = "0.118.1";
 
   src = fetchFromGitHub {
     owner = "agentclientprotocol";
     repo = "claude-agent-acp";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-1nX95rqpzbbPk5OFcpVJLfewemIX3GW7BhYXP9oZboE=";
+    hash = "sha256-bxn0BN0v0YM+9TVLiPJcYfMEaArLQMrthgW19q2XB/Q=";
   };
 
-  npmDepsHash = "sha256-yz+zSb0XRVowNbRU9qvNsi0Wsc+cTZ2Iqlg+vqCuA2c=";
+  npmDepsHash = "sha256-IbD6CibSSLDW53OGTUQ6uB+KZcuBzJhWoA4w0g3N4xY=";
 
   nativeBuildInputs = [ makeWrapper ];
 

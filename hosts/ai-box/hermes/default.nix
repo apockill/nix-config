@@ -171,10 +171,8 @@ in
           and it holds the topic's state, docs and open questions.
         '';
       };
-      # Alex wants every Hermes-native tool on Discord. An explicit list opts in the ones Hermes
-      # keeps off by default (discord, discord_admin, kanban, stt, video, video_gen, x_search,
-      # context_engine) on top of the platform's usual set; a tool whose provider or key is
-      # missing stays hidden on its own.
+      # Alex wants every Hermes-native tool on Discord: this opts in the ones Hermes keeps off
+      # by default; a tool whose provider or key is missing stays hidden on its own.
       platform_toolsets.discord = [
         "hermes-discord"
         "kanban"
@@ -182,8 +180,12 @@ in
         "video"
         "video_gen"
         "x_search"
-        "context_engine"
       ];
+      # One gateway for the default profile (Hermes defaults both to true).
+      gateway = {
+        multiplex_profiles = false;
+        auto_multiplex_migration = false;
+      };
 
       # Scheduled jobs only read, check, summarize, and report back: no
       # terminal, files, browser (which carries the vault), or delegation.
