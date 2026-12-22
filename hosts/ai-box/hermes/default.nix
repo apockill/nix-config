@@ -294,12 +294,13 @@ in
     )}
   '';
 
+  # Hermes's own skills, and the ones every agent shares (../agents/skills).
   system.activationScripts.hermes-custom-skills = lib.stringAfter [ "hermes-agent-setup" ] ''
-    if [ -d "${./skills}" ]; then
-      mkdir -p "${hermesHome}/skills"
-      cp -r --no-preserve=mode,ownership "${./skills}"/* "${hermesHome}/skills/"
-      chown -R ${cfg.user}:${cfg.group} "${hermesHome}/skills"
-    fi
+    mkdir -p "${hermesHome}/skills"
+    for dir in "${./skills}" "${../agents/skills}"; do
+      cp -r --no-preserve=mode,ownership "$dir"/* "${hermesHome}/skills/"
+    done
+    chown -R ${cfg.user}:${cfg.group} "${hermesHome}/skills"
   '';
 
   systemd.services.hermes-agent = {

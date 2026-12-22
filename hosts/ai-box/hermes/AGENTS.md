@@ -195,6 +195,12 @@ it.
   first, then test the public URL with the service token headers to confirm
   it serves HTTP 200 before messaging Alex that it's live.
 
+## Project videos
+
+Alex makes YouTube videos (@apocchill) about what gets built here, and footage can't be recreated
+later. When something worth showing happens, have a subagent save it to the archive while you
+carry on: skill `video-archive` says what's worth it and how.
+
 ## Still being set up
 
 `TODO.md` (next to this file) is the list of setup work that's left, plus
