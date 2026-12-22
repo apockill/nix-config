@@ -62,7 +62,7 @@ in
   # works either way.
   aiBox.agents.links = {
     "${claudeDir}/CLAUDE.md" = config.aiBox.agents.instructions;
-    "${claudeDir}/skills" = config.aiBox.agents.skills;
+    "${claudeDir}/skills" = config.aiBox.agents.skillsDir;
   };
 
   home-manager.users.${cfg.user} =

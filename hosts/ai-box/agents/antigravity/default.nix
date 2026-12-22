@@ -79,7 +79,7 @@ in
     # reads ~/.gemini/AGENTS.md and ~/.gemini/config/skills.
     aiBox.agents.links = {
       "${home}/.gemini/AGENTS.md" = config.aiBox.agents.instructions;
-      "${home}/.gemini/config/skills" = config.aiBox.agents.skills;
+      "${home}/.gemini/config/skills" = config.aiBox.agents.skillsDir;
     };
 
     # Hermes discovers user model-provider plugins under ~/.hermes/plugins/model-providers/<name>/
