@@ -150,6 +150,9 @@ in
       };
       delegation.reasoning_effort = "high";
 
+      # The skills every agent shares (../agents), read in place; Hermes's own win on a name clash.
+      skills.external_dirs = [ config.aiBox.agents.skillsDir ];
+
       # Ended sessions are deleted after 90 days (pruning is opt-in, #139762), so state.db stays
       # bounded.
       sessions.auto_prune = true;
@@ -294,12 +297,10 @@ in
     )}
   '';
 
-  # Hermes's own skills, and the ones every agent shares (../agents/skills).
+  # Hermes's own skills; the ones every agent shares it reads in place (skills.external_dirs).
   system.activationScripts.hermes-custom-skills = lib.stringAfter [ "hermes-agent-setup" ] ''
     mkdir -p "${hermesHome}/skills"
-    for dir in "${./skills}" "${../agents/skills}"; do
-      cp -r --no-preserve=mode,ownership "$dir"/* "${hermesHome}/skills/"
-    done
+    cp -r --no-preserve=mode,ownership ${./skills}/* "${hermesHome}/skills/"
     chown -R ${cfg.user}:${cfg.group} "${hermesHome}/skills"
   '';
 
