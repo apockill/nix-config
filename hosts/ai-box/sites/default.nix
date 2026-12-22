@@ -9,22 +9,15 @@
 #               instance fails (monitor.py).
 #   bus.nix     the locked memory the bus's shared memory needs, for every
 #               service that runs bus clients.
-#   below       the `box` CLI for the agent, and the state this feature keeps:
-#               the repo checkout and the instances' state root,
+#   below       the state this feature keeps: the instances' state root,
 #               /var/lib/hermes/sites-instances.
 #
+# The repo's clone, its skill and the `box` CLI are a project (../projects/sites.nix).
 # Removing this directory (and its import) removes the whole feature.
-{ config, pkgs, ... }:
+{ config, ... }:
 let
-  sites = "${config.services.hermes-agent.stateDir}/sites";
   # The instances' state, beside the repo checkout rather than in it.
   stateRoot = "${config.services.hermes-agent.stateDir}/sites-instances";
-
-  # `box`, the apps' CLI, lives in the apps repo. It runs the box.py of
-  # $BOX_SITES (a change's working tree), else of the live checkout.
-  boxWrapper = pkgs.writeShellScriptBin "box" ''
-    exec ${pkgs.python3}/bin/python3 "''${BOX_SITES:-${sites}}/tools/box/box.py" "$@"
-  '';
 in
 {
   imports = [
@@ -33,15 +26,7 @@ in
     ./runner.nix
   ];
 
-  services.hermes-agent.extraPackages = [ boxWrapper ];
-
   aiBox.state.paths = {
-    # git
-    "${sites}" = {
-      backup = "git";
-      repo = "github.com/apockill/ai-box-apps";
-      why = "All web apps; code is committed. Runtime data inside is declared below.";
-    };
     # restic
     "${stateRoot}" = {
       backup = "restic";
