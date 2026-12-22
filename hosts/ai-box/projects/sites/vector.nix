@@ -21,6 +21,11 @@ let
   epod = "${config.aiBox.projects.sites.dir}/apps/vector/wirepod/epod";
 in
 {
+  aiBox.state.paths."${config.services.hermes-agent.stateDir}/.anki_vector" = {
+    backup = "restic";
+    why = "Vector SDK config (robot serial, cert path).";
+  };
+
   # Publish escapepod.local alias so Anki Vector (Escape Pod firmware) discovers ai-box
   environment.etc."avahi/hosts".text = ''
     192.168.86.26 escapepod.local

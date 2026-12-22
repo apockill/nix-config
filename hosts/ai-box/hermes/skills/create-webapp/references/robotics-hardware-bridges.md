@@ -3,7 +3,7 @@
 Only rules learned from problems actually hit on ai-box (mostly Vector + Wire-Pod). Add a rule here only after hitting the problem.
 
 ## Network: Escape Pod / Wire-Pod
-- Vector (firmware `2.0.1.6076ep`) looks for `escapepod.local` over mDNS and talks TLS on 443 with the Escape Pod cert. ai-box publishes the alias via Avahi (`environment.etc."avahi/hosts"`) and Caddy serves 443 with that cert (`vector.nix`).
+- Vector (firmware `2.0.1.6076ep`) looks for `escapepod.local` over mDNS and talks TLS on 443 with the Escape Pod cert. ai-box publishes the alias via Avahi (`environment.etc."avahi/hosts"`) and Caddy serves 443 with that cert (`hosts/ai-box/projects/sites/vector.nix`).
 - If the 443 proxy is missing (e.g. after switching to a branch without it), every SDK call fails with `StatusCode.UNAUTHENTICATED` (401). Restore the proxy; don't re-pair.
 - Port 8084 must be open to Vector, or the token exchange fails with `dial tcp …:8084: i/o timeout`. Open device ports by source IP (the device's address), not LAN-wide.
 

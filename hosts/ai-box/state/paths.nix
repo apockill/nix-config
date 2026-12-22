@@ -215,10 +215,6 @@ in
       why = "Agent's clone of this repo.";
     };
     # restic
-    "${hermes}/.anki_vector" = {
-      backup = "restic";
-      why = "Vector SDK config (robot serial, cert path).";
-    };
     "${hermes}/.hermes" = {
       backup = "restic";
       why = "Agent state: sessions, memory, skills, cron jobs, Claude login, config.";

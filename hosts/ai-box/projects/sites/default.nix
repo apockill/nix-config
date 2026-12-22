@@ -10,6 +10,8 @@
 #               instance fails (monitor.py).
 #   bus.nix     the locked memory the bus's shared memory needs, for every
 #               service that runs bus clients.
+#   vector.nix  the host side of the vector app: escapepod.local, its firewall
+#               ports and its Caddy proxy.
 #   below       the project declaration, and the state this feature keeps: the
 #               instances' state root, /var/lib/hermes/sites-instances.
 #
@@ -34,6 +36,7 @@ in
     ./bus.nix
     ./caddy.nix
     ./runner.nix
+    ./vector.nix
   ];
 
   aiBox.projects.sites = {
