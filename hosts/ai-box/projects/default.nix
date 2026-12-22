@@ -24,7 +24,7 @@ let
 in
 {
   imports = [
-    ./sites.nix
+    ./sites
     ./syseng-spec-dev.nix
   ];
 

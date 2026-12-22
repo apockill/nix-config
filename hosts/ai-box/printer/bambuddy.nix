@@ -86,7 +86,7 @@ in
     };
   };
 
-  # A host block wins over the sites catch-all (../sites/caddy.nix) for this one name.
+  # A host block wins over the sites catch-all (../projects/sites/caddy.nix) for this one name.
   services.caddy.virtualHosts."http://bambuddy.alexthiele.io".extraConfig = ''
     reverse_proxy 127.0.0.1:${toString cfg.bambuddyPort}
   '';

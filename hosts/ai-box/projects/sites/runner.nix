@@ -35,7 +35,7 @@ in
     startLimitIntervalSec = 300;
     after = [ "network.target" ];
     wantedBy = [ "multi-user.target" ];
-    # Never start on a state root that isn't the persistent one (../state/paths.nix): on a
+    # Never start on a state root that isn't the persistent one (../../state/paths.nix): on a
     # boot where the mount fails, the runner would make empty state directories on the wiped
     # root and start every instance on them (ai-box-apps STATE-3).
     unitConfig.RequiresMountsFor = [ "/var/lib/hermes/sites-instances" ];

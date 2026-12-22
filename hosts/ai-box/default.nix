@@ -12,7 +12,6 @@
     ./llama-cpp.nix
     ./browser.nix
     ./cloudflared.nix
-    ./sites
     ./state # declared state, the root wipe, and the audit
     ./backups # restic to Google Drive
     ./vector.nix

@@ -1,5 +1,5 @@
 # State on ai-box's root filesystem, and how it's backed up. Feature modules
-# declare their own state the same way (e.g. ../sites for the web apps).
+# declare their own state the same way (e.g. ../projects/sites for the web apps).
 # Anything not declared is deleted on boot. Schema and classes: ./default.nix.
 let
   hermes = "/var/lib/hermes";
