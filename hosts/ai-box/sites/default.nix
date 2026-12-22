@@ -1,4 +1,4 @@
-# Everything the web apps in /var/lib/hermes/sites (the ai-box-apps repo)
+# Everything the web apps in the ai-box-apps repo (the `sites` project)
 # need from the host. Each app is a directory under apps/; its instances,
 # declared in the repo's namespaces/, are each served at <address>.alexthiele.io.
 #

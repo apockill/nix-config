@@ -16,7 +16,7 @@ It also lists two kinds of low-key notes, which never block a reboot:
   nix-config if it's worth keeping.
 
 A declared path may contain `*` as a whole segment, matching any one name
-(e.g. /var/lib/hermes/sites/*/state is every app's state directory).
+(e.g. /var/lib/hermes/projects/sites/*/state is every app's state directory).
 """
 
 from __future__ import annotations

@@ -40,7 +40,7 @@
 # folder inside a restic folder is excluded from backups).
 #
 # A path segment may be `*`, matching any one directory name, so a feature can
-# declare one path for many directories: "/var/lib/hermes/sites/*/state" is
+# declare one path for many directories: "/var/lib/hermes/projects/sites/*/state" is
 # every web app's state. No other glob syntax is allowed. A `*` path must sit
 # inside a kept path, which carries it to /persist.
 #

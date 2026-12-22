@@ -47,7 +47,6 @@ def box_out(*args: str) -> str | None:
     try:
         r = subprocess.run(
             [f"{BIN}/box", *args, "--json"],
-            cwd="/var/lib/hermes/sites",
             env=ENV,
             capture_output=True,
             text=True,

@@ -6,9 +6,9 @@
 #   alexthiele.io             the portal instance
 #
 # An address with no running instance answers 502.
-{ ... }:
+{ config, ... }:
 let
-  sites = "/var/lib/hermes/sites";
+  sites = config.aiBox.projects.sites.dir;
   run = "/run/sites";
 in
 {

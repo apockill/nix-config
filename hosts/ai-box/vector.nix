@@ -17,6 +17,8 @@
 let
   vectorIp = "192.168.86.61";
   vectorPorts = "80,443,8084,8443";
+  # The Escape Pod TLS cert and key, in the vector app of the apps checkout.
+  epod = "${config.aiBox.projects.sites.dir}/apps/vector/wirepod/epod";
 in
 {
   # Publish escapepod.local alias so Anki Vector (Escape Pod firmware) discovers ai-box
@@ -39,10 +41,14 @@ in
     iptables -D nixos-fw -p tcp -s ${vectorIp} -m multiport --dports ${vectorPorts} -j nixos-fw-accept 2>/dev/null || true
   '';
 
+  # Caddy reads the cert from the checkout, so it starts after the checkout's mount (a soft
+  # dependency: every other site still comes up without it).
+  systemd.services.caddy.unitConfig.WantsMountsFor = [ config.aiBox.projects.sites.dir ];
+
   # Reverse proxy escapepod.local:443 to Wire-Pod Chipper on port 8443
   services.caddy.extraConfig = lib.mkAfter ''
     https://escapepod.local:443 {
-      tls /var/lib/hermes/sites/apps/vector/wirepod/epod/ep.crt /var/lib/hermes/sites/apps/vector/wirepod/epod/ep.key
+      tls ${epod}/ep.crt ${epod}/ep.key
       reverse_proxy https://127.0.0.1:8443 {
         transport http {
           tls_insecure_skip_verify
