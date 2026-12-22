@@ -37,8 +37,8 @@
 
 ## Long-term projects
 
-- Each project Alex develops with you has a clone in `/var/lib/hermes/projects/<name>`, declared in one file, `hosts/ai-box/projects/<name>.nix`: the clone (made on activation if missing, never touched after), its state entry, and any tools it puts on your PATH.
-- **syseng spec toolkit** (`projects/syseng-spec-dev`): `spec` on your PATH runs that checkout's source, so a toolkit change is live everywhere at once; there is no install or upgrade step. Alex may have work in progress in the clone: don't reset, stash or switch its branch. In a new repo that should use the toolkit, run `spec init` once (it also links the skill and subagents into `~/.claude`). A new Python dependency in the toolkit's `pyproject.toml` must be added to `projects/syseng-spec-dev.nix` too.
+- Each project Alex develops with you is declared in `hosts/ai-box/projects/<name>.nix`: its clone (made on activation if missing, never touched after), the skills every agent shares from that live clone, and any tools it puts on your PATH. Alex may have work in progress in a clone: don't reset, stash or switch its branch.
+- **syseng spec toolkit** (`projects/syseng-spec-dev`): `spec` on your PATH runs that checkout's source, so a toolkit change is live everywhere at once; there is no install or upgrade step. In a new repo that should use the toolkit, run `spec init` once. A new Python dependency in the toolkit's `pyproject.toml` must be added to `projects/syseng-spec-dev.nix` too.
 
 ## Changing the system: the PR workflow
 

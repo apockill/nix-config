@@ -9,7 +9,7 @@
     monitorScript = ./monitor.py;
     prompt = ''
       The line above lists what is on (ASLEEP: answer exactly [SILENT]). Switch off what isn't
-      in use, with the lab apps in /var/lib/hermes/sites (`box <instance> --help`).
+      in use, with the lab apps (`box <instance> --help`).
 
       Answer with exactly one of these; any other word is posted to Alex:
       - [SILENT] if you switch nothing off.

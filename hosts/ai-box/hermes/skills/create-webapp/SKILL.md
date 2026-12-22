@@ -12,8 +12,8 @@ This skill outlines the lifecycle, delegation patterns, and verification standar
 
 ## Architecture
 
-- **Repository:** All apps live in the private repository [`ailex-agent/ai-box-apps`](https://github.com/ailex-agent/ai-box-apps), cloned locally to `/var/lib/hermes/sites/`.
-- **Dynamic Routing:** Caddy serves each running instance at `https://<address>.alexthiele.io` from its socket, `/run/sites/<address>/app.sock`. An instance is declared in `/var/lib/hermes/sites/namespaces/<namespace>.yaml` (today's apps in `default.yaml`, named after their app); the apps runner (`box ns ...`) runs it under process-compose. No custom Caddy configuration or Nix rebuilds are required.
+- **Repository:** All apps live in the private repository [`ailex-agent/ai-box-apps`](https://github.com/ailex-agent/ai-box-apps), cloned locally to `/var/lib/hermes/projects/sites/`.
+- **Dynamic Routing:** Caddy serves each running instance at `https://<address>.alexthiele.io` from its socket, `/run/sites/<address>/app.sock`. An instance is declared in `/var/lib/hermes/projects/sites/namespaces/<namespace>.yaml` (today's apps in `default.yaml`, named after their app); the apps runner (`box ns ...`) runs it under process-compose. No custom Caddy configuration or Nix rebuilds are required.
 - **Root Portal:** `https://alexthiele.io` / `https://portal.alexthiele.io` dynamically scans all app directories and renders the catalog.
 - **Single-Directory Isolation:** An app's code is self-contained in `apps/<name>`; its instances' state lives in `/var/lib/hermes/sites-instances/<address>/` (`$SITES_STATE_DIR`). Deleting an app: drop its namespace entries, `rm -rf apps/<name>`, `box ns destroy <address>` for its state.
 - **Pushing:** nothing pushes on its own; after committing to `main`, `git pull --ff-only` then `git push origin main` (the pre-push hook refuses commits that touch the spec's parts: those go through `box change`).
@@ -30,9 +30,9 @@ This skill outlines the lifecycle, delegation patterns, and verification standar
    Hermes is an orchestrator. Delegate coding and UI creation to a coding agent: `agent start "<app>: <job>" <dir> <task-file>` (uses the agent runner's default harness, set by `aiBox.agents.runner.default`; `--harness claude|antigravity` overrides, `--model` picks the model). Its agentic coding loop does a better job than Hermes's for real code changes, so prefer it for any non-trivial edit. Wait on it with `agent wait`, follow it with `agent peek`, steer with `agent send`, end it with `agent stop`.
    The harnesses run on the agent's own subscriptions (flat rate, no per-token API billing); never set `ANTHROPIC_API_KEY` or a Gemini API key, which would switch to metered billing.
 2. **Start from Templates:**
-   Scaffold from existing templates in `/var/lib/hermes/sites/templates/` rather than starting from scratch:
-   - Full-stack modern apps (React 19 + Vite + Tailwind + Lucide + FastAPI): see [`templates/backend/README.md`](/var/lib/hermes/sites/templates/backend/README.md).
-   - Static viewer / dashboard: see [`templates/static/README.md`](/var/lib/hermes/sites/templates/static/README.md).
+   Scaffold from existing templates in `/var/lib/hermes/projects/sites/templates/` rather than starting from scratch:
+   - Full-stack modern apps (React 19 + Vite + Tailwind + Lucide + FastAPI): see [`templates/backend/README.md`](/var/lib/hermes/projects/sites/templates/backend/README.md).
+   - Static viewer / dashboard: see [`templates/static/README.md`](/var/lib/hermes/projects/sites/templates/static/README.md).
 3. **App Metadata:** Every app must have a valid `meta.json` (`title`, `description`, `icon`, `type`) in its root. An app that wraps a third-party server we don't write (code-server, noVNC, the Hermes dashboard) also sets `"upstream": "<what it wraps>"`.
 3a. **An app's API is its CLI (`box`, already on PATH: `box <app> --help`).** It generates a command for every `/api` route of every FastAPI backend from its `/openapi.json` over `app.sock` (`box <app> --help`, `box <app> <cmd> --flag`, `box <app> api METHOD PATH`). Alex wants every useful UI action usable by an LLM this way, without a browser. So for every backend:
    - FastAPI only; every `/api` route has a one-sentence imperative docstring (it becomes `--help`); `GET /api/health` exists.
@@ -60,7 +60,7 @@ This skill outlines the lifecycle, delegation patterns, and verification standar
    ```
 2. Delegate the implementation to a coding agent:
    ```bash
-   agent start "<app-name>: initial implementation" /var/lib/hermes/sites/apps/<app-name> <task-file>
+   agent start "<app-name>: initial implementation" /var/lib/hermes/projects/sites/apps/<app-name> <task-file>
    agent wait <session>   # until it reports done (or needs you); agent peek <session> shows its output
    ```
 3. Verify live operation:
@@ -71,7 +71,7 @@ This skill outlines the lifecycle, delegation patterns, and verification standar
 
 ### Modifying an Existing App
 
-1. Inspect existing files in `/var/lib/hermes/sites/apps/<app-name>/`.
+1. Inspect existing files in `/var/lib/hermes/projects/sites/apps/<app-name>/`.
 2. Hand a coding agent targeted instructions (`agent start`).
 3. If the backend process was modified, restart the process to clear in-memory caches.
 4. Verify endpoints over the Unix domain socket and inspect the rendered visual state in Chromium before committing.

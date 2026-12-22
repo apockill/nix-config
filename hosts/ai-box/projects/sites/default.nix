@@ -1,6 +1,7 @@
-# Everything the web apps in /var/lib/hermes/sites (the ai-box-apps repo)
-# need from the host. Each app is a directory under apps/; its instances,
-# declared in the repo's namespaces/, are each served at <address>.alexthiele.io.
+# The web apps and their framework (github.com/apockill/ai-box-apps): the project
+# (its clone, the `lab` skill, the `box` CLI) and everything the host runs for it.
+# Each app is a directory under apps/; its instances, declared in the repo's
+# namespaces/, are each served at <address>.alexthiele.io.
 #
 #   caddy.nix   serves each running instance on its socket in /run/sites, the
 #               bus gateway, and static apps' files.
@@ -9,21 +10,25 @@
 #               instance fails (monitor.py).
 #   bus.nix     the locked memory the bus's shared memory needs, for every
 #               service that runs bus clients.
-#   below       the `box` CLI for the agent, and the state this feature keeps:
-#               the repo checkout and the instances' state root,
-#               /var/lib/hermes/sites-instances.
+#   vector.nix  the host side of the vector app: escapepod.local, its firewall
+#               ports and its Caddy proxy.
+#   below       the project declaration, and the state this feature keeps: the
+#               instances' state root, /var/lib/hermes/sites-instances.
 #
 # Removing this directory (and its import) removes the whole feature.
 { config, pkgs, ... }:
 let
-  sites = "${config.services.hermes-agent.stateDir}/sites";
+  inherit (config.aiBox.projects.sites) dir;
+
   # The instances' state, beside the repo checkout rather than in it.
   stateRoot = "${config.services.hermes-agent.stateDir}/sites-instances";
 
   # `box`, the apps' CLI, lives in the apps repo. It runs the box.py of
-  # $BOX_SITES (a change's working tree), else of the live checkout.
-  boxWrapper = pkgs.writeShellScriptBin "box" ''
-    exec ${pkgs.python3}/bin/python3 "''${BOX_SITES:-${sites}}/tools/box/box.py" "$@"
+  # $BOX_SITES (a change's working tree), else of the live checkout, and tells
+  # it where the live checkout is (as the apps runner does: ./runner.nix).
+  box = pkgs.writeShellScriptBin "box" ''
+    export SITES_LIVE_CHECKOUT="''${SITES_LIVE_CHECKOUT:-${dir}}"
+    exec ${pkgs.python3}/bin/python3 "''${BOX_SITES:-${dir}}/tools/box/box.py" "$@"
   '';
 in
 {
@@ -31,17 +36,16 @@ in
     ./bus.nix
     ./caddy.nix
     ./runner.nix
+    ./vector.nix
   ];
 
-  services.hermes-agent.extraPackages = [ boxWrapper ];
+  aiBox.projects.sites = {
+    repo = "github.com/apockill/ai-box-apps";
+    skills.lab = "namespaces/lab/skill";
+    packages = [ box ];
+  };
 
   aiBox.state.paths = {
-    # git
-    "${sites}" = {
-      backup = "git";
-      repo = "github.com/apockill/ai-box-apps";
-      why = "All web apps; code is committed. Runtime data inside is declared below.";
-    };
     # restic
     "${stateRoot}" = {
       backup = "restic";

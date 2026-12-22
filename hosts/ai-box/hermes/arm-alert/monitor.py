@@ -32,7 +32,6 @@ ENV = {
     **os.environ,
     "PATH": f"{BIN}:/run/current-system/sw/bin:{os.environ.get('PATH', '')}",
 }
-SITES = "/var/lib/hermes/sites"
 # Held while an agent works with the arm (workspace/bin/lab-stretch); its first line is the job.
 STRETCH_OWNER = Path("/var/lib/hermes/workspace/lab-stretch.lock/owner")
 
@@ -96,7 +95,6 @@ class Answer(TypedDict, total=False):
 def box_json(*args: str) -> Answer:
     r = subprocess.run(
         [f"{BIN}/box", "lab-arm", *args, "--json"],
-        cwd=SITES,
         env=ENV,
         capture_output=True,
         text=True,

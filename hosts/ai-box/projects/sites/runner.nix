@@ -1,4 +1,4 @@
-# Apps supervisor + health alerts for the web apps in /var/lib/hermes/sites.
+# Apps supervisor + health alerts for the web apps (the `sites` project's live checkout).
 #
 #   ai-box-apps-runner  the one service for the apps: it runs the repo's apps
 #               runner (tools/runner/run serve), which reads namespaces/,
@@ -10,8 +10,9 @@
 #               /var/lib/hermes/sites-instances/<address>/ (declared in ./default.nix).
 #   monitor.py  cheap Hermes cron "monitor" source: the local cron model only
 #               runs when its output changes, i.e. when an app needs Alex.
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 let
+  sites = config.aiBox.projects.sites.dir;
   cronPrompt = ''
     You watch the web apps on ai-box (Alex's home server). The monitor block
     above shows what changed in their health summary. Write a short Discord
@@ -34,7 +35,7 @@ in
     startLimitIntervalSec = 300;
     after = [ "network.target" ];
     wantedBy = [ "multi-user.target" ];
-    # Never start on a state root that isn't the persistent one (../state/paths.nix): on a
+    # Never start on a state root that isn't the persistent one (../../state/paths.nix): on a
     # boot where the mount fails, the runner would make empty state directories on the wiped
     # root and start every instance on them (ai-box-apps STATE-3).
     unitConfig.RequiresMountsFor = [ "/var/lib/hermes/sites-instances" ];
@@ -47,7 +48,7 @@ in
     ];
     environment = {
       PYTHONUNBUFFERED = "1";
-      SITES_LIVE_CHECKOUT = "/var/lib/hermes/sites";
+      SITES_LIVE_CHECKOUT = sites;
       SITES_STATE_ROOT = "/var/lib/hermes/sites-instances";
       SITES_RUNTIME_ROOT = "/run/sites";
       SITES_HEALTH_DIR = "/var/lib/apps-health";
@@ -59,8 +60,8 @@ in
     serviceConfig = {
       User = "hermes";
       Group = "hermes";
-      WorkingDirectory = "/var/lib/hermes/sites";
-      ExecStart = "/var/lib/hermes/sites/tools/runner/run serve";
+      WorkingDirectory = sites;
+      ExecStart = "${sites}/tools/runner/run serve";
       StateDirectory = "apps-health";
       StateDirectoryMode = "0755";
       # Per-instance disposable cache root (/var/cache/sites-cache, wiped on boot; exports CACHE_DIRECTORY).
