@@ -9,7 +9,8 @@
 # Shared by every vendor, in ~/.agents (vendors link their own file names to these):
 #   AGENTS.md  ./AGENTS.md, installed like Hermes's own instructions (hermes/default.nix): only
 #              when the repo's version changes, so an edit on disk lasts until then
-#   skills/    user-level skills, one folder each with a SKILL.md, written for any agent
+#   skills/    user-level skills, one folder each with a SKILL.md, written for any agent: links
+#              to ./skills (also copied into Hermes's own), to checkouts (spec init) or generated
 #
 # Decisions and evidence: the agent's workspace designs/agent-agnostic.md and
 # designs/agent-agnostic-spike.md.
@@ -75,11 +76,18 @@ in
       why = "Shared agent config (hosts/ai-box/agents): AGENTS.md, reinstalled from the repo when missing, and the user-level skills folder, whose entries are links to checkouts (spec init) or generated.";
     };
 
-    # The shared skills folder, which the vendors' skills links point to.
-    systemd.tmpfiles.settings.agents.${config.aiBox.agents.skills}.d = {
-      inherit (cfg) user group;
-      mode = "0755";
-    };
+    # The shared skills folder, which the vendors' skills links point to, with a link to each
+    # skill in ./skills (Hermes copies them too: hermes/default.nix).
+    systemd.tmpfiles.settings.agents = {
+      ${config.aiBox.agents.skills}.d = {
+        inherit (cfg) user group;
+        mode = "0755";
+      };
+    }
+    // lib.mapAttrs' (
+      name: _:
+      lib.nameValuePair "${config.aiBox.agents.skills}/${name}" { "L+".argument = "${./skills/${name}}"; }
+    ) (lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./skills));
 
     # Folders kept across boots are bind mounts (state/persist.nix); a link made before its folder
     # is mounted (the first switch that declares it) would be hidden under the mount.

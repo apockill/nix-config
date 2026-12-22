@@ -227,6 +227,10 @@ in
       backup = "restic";
       why = "Chromium profile with logged-in sessions (Gmail, Claude); re-login needs passkeys/CAPTCHAs.";
     };
+    "${hermes}/media/archive" = {
+      backup = "restic";
+      why = "Project video archive: B-roll and notes for Alex's YouTube videos (skill video-archive). Footage can't be recreated.";
+    };
     "${hermes}/workspace" = {
       backup = "restic";
       why = "Agent workspace: TODO.md and working files.";
