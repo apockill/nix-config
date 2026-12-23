@@ -11,6 +11,11 @@ footage can't. This archive keeps the footage plus a note that says what it show
 
 ## Is it worth saving? Uniqueness.
 
+"New" and "first" are counted against **what's in the archive**, not against what happened
+before: the first time a thing's footage gets into the archive is its first, even if the robot did
+it last week. So while the archive is young nearly everything qualifies; and footage ages out (the
+bag in hours, renders in days), so capture it while it still exists.
+
 Save a moment when it would be **new to a viewer**, in Alex's words:
 - **Things improving**: the same task, visibly better than before (montage material: keep the
   before too if it's still in the buffer).
