@@ -11,6 +11,11 @@ footage can't. This archive keeps the footage plus a note that says what it show
 
 ## Is it worth saving? Uniqueness.
 
+"New" and "first" are counted against **what's in the archive**, not against what happened
+before: the first time a thing's footage gets into the archive is its first, even if the robot did
+it last week. So while the archive is young nearly everything qualifies; and footage ages out (the
+bag in hours, renders in days), so capture it while it still exists.
+
 Save a moment when it would be **new to a viewer**, in Alex's words:
 - **Things improving**: the same task, visibly better than before (montage material: keep the
   before too if it's still in the buffer).
@@ -75,3 +80,11 @@ Why it's worth showing (what's unique). Best view and best moment (e.g. "cam-wri
   screen recording of the interaction (e.g. scrubbing the desk timeline) from the browser.
 - Open each file once to check it shows the moment (not black, not the wrong window) before you
   write the note.
+
+## Showing it to Alex on Discord is different
+
+The archive's rule (one view per file, full rate) is for editing later. When you show Alex a run in
+chat, send **one sped-up panel of all the cameras** instead (Alex: "when showing me stuff on discord,
+I still prefer a sped up panel of all the cameras"): `box lab-render video --sources
+'["cam-top","cam-wrist","cam-printer"]' --layout grid --speed 8 --motion-only --max-mb 9`, rendered
+within the bag's 4 h, split into parts if the range is long.
