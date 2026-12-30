@@ -72,7 +72,7 @@ let
   providerPresets = {
     claude = {
       model = {
-        default = "claude-opus-5-5";
+        default = "claude-opus-5-6";
         provider = "anthropic";
         base_url = "https://api.anthropic.com";
       };

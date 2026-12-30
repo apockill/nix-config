@@ -43,6 +43,7 @@
   # chat stays on aiBox.defaultProvider. `--harness`/`--model` on a start still override. Run
   # `agent restart` after the switch for the runner to pick it up.
   aiBox.agents.runner.default = "claude";
+  aiBox.agents.runner.harnesses.claude.model = "claude-opus-5-6";
   aiBox.agents.runner.harnesses.antigravity.model = "gemini-4-neon-high";
 
   boot.loader.systemd-boot.enable = true;
