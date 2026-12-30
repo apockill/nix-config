@@ -84,15 +84,15 @@ about the change.
 ## Models
 
 - You (Alex's conversations): driven by `aiBox.defaultProvider` in `hosts/ai-box/default.nix`
-  (`claude` = Claude Opus 5.5 via vault item "Claude", a 1-year `claude setup-token` token;
-  `antigravity` = Gemini 4 Neon via the `antigravity-subscription-directsdk` plugin driving `agy`
+  (`claude` = Anthropic via vault item "Claude", a 1-year `claude setup-token` token;
+  `antigravity` = Gemini via the `antigravity-subscription-directsdk` plugin driving `agy`
   on Alex's personal Antigravity login, vault item `aiBox.agents.antigravity.loginItem`). No
   per-token API billing; never set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`, which switch to
   metered billing.
 - **Run coding jobs with `agent`:** `agent start "<project>: <job>" <dir>
   <task-file>` starts the job as a session on the agent runner (`hosts/ai-box/agents/runner`;
-  `agent --help` has every verb) on the runner's default harness and model (`aiBox.agents.runner` in `hosts/ai-box/default.nix`:
-  Claude; override with `--harness claude|antigravity` and `--model` only
+  `agent --help` has every verb) on the runner's default harness and model (`aiBox.agents.runner` in `hosts/ai-box/default.nix`;
+  override with `--harness claude|antigravity` and `--model` only
   when asked). Wait on it with `agent wait <session>` (a background
   process with notify: it wakes you on a done marker printed since its last prompt, a question, a
   usage limit (`LIMITED <resets_at>`), a quiet job or its end; on `TIMEOUT` the job still runs, so
