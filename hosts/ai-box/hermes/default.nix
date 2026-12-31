@@ -153,9 +153,8 @@ in
       # The skills every agent shares (../agents), read in place; Hermes's own win on a name clash.
       skills.external_dirs = [ config.aiBox.agents.skillsDir ];
 
-      # Ended sessions are deleted after 90 days (pruning is opt-in, #139762), so state.db stays
-      # bounded.
-      sessions.auto_prune = true;
+      # Conversations are kept forever. Explicit, because deep-merge keeps an older value.
+      sessions.auto_prune = false;
 
       # Alex's Discord server is private and only for talking to Hermes, so Hermes answers
       # every message there without an @mention.

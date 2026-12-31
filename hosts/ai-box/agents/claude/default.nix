@@ -78,6 +78,8 @@ in
               # Alex: Opus always at high effort (medium is the Claude Code default).
               effortLevel = "high";
               env.CLAUDE_CODE_EFFORT_LEVEL = "high";
+              # Keep session transcripts (Claude Code deletes them after 30 days by default).
+              cleanupPeriodDays = 36500; # 100 years; there is no "never"
             }
           )
         } "$HOME/.claude/settings.json"
