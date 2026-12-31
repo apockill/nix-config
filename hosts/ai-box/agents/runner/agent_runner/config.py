@@ -68,8 +68,6 @@ class HarnessSpec(Strict):
     # The variable the harness reads its context window for compaction from (Claude:
     # CLAUDE_CODE_AUTO_COMPACT_WINDOW); its value, from `env` or the session's, is recorded.
     compact_window_env: str | None = None
-    # A second session/prompt goes into the running turn (ACP has no way to advertise it).
-    steer_by_prompt: bool = False
 
 
 class Config(Strict):

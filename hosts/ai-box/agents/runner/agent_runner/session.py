@@ -79,7 +79,6 @@ class Session(Turns):
         self.tasks: set[asyncio.Task[None]] = set()
 
     @property
-    @override
     def spec(self) -> HarnessSpec:
         return self.services.config.harnesses[self.record.harness]
 

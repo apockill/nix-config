@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from acp.exceptions import RequestError
 from acp.schema import InitializeResponse, PromptResponse
 from agent_runner.agent import AgentProcess
 from agent_runner.base import JsonObject
@@ -27,7 +28,7 @@ from conftest import Service, bodies, wait_for
 
 
 def running(service: Service, name: str, task: str = "slow") -> None:
-    service.start_session(name, harness="prompted")
+    service.start_session(name)
     service.client.send(name, task)
     service.wait_state(name, "running")
 
@@ -76,7 +77,7 @@ def test_wait_holds_until_the_steered_turn_is_over(service: Service) -> None:
 
 
 def test_a_message_waits_for_an_open_request_then_goes_in(service: Service) -> None:
-    service.start_session("p", harness="prompted")
+    service.start_session("p")
     service.client.send("p", "permission slow")
     service.wait_state("p", "waiting")
     assert service.client.send("p", "slow").delivery == "queued"
@@ -184,7 +185,7 @@ class Answers:
 
 def raced(tmp: Path) -> tuple[Session, Answers]:
     """A session on `Answers`: the test decides what the runner has seen when."""
-    spec = HarnessSpec(command=["x"], steer_by_prompt=True)
+    spec = HarnessSpec(command=["x"])
     config = Config(harnesses={"x": spec}, default="x")
     services = Services(
         config, EventBus(), Notifier(["true"]), Peers("/x"), LimitNotices()
@@ -226,6 +227,31 @@ def test_a_turn_that_ends_as_the_message_goes_in(tmp_path: Path) -> None:
         assert len(bodies(events, TurnEnded)) == 2 and session.record.turns == 2
 
     asyncio.run(race())
+
+
+def test_a_harness_that_cant_be_steered_gets_it_as_the_next_turn(
+    tmp_path: Path,
+) -> None:
+    async def refused() -> None:
+        session, agent = raced(tmp_path)
+        await session.send("one")
+        await settle()
+        for text in ("two", "three"):
+            await session.send(text)
+            await settle()
+            for waiting in [t for t in agent.prompts if t != "one"]:
+                refusal = RequestError(-32603, "busy")
+                agent.prompts.pop(waiting).set_exception(refusal)
+            await settle()
+        assert session.queue == ["two", "three"]
+        for text in ("one", "two", "three"):
+            assert list(agent.prompts) == [text]
+            agent.end(text)
+            del agent.prompts[text]
+            await settle()
+        assert session.queue == [] and session.record.turns == 3
+
+    asyncio.run(refused())
 
 
 def test_a_message_queued_at_a_request_that_outlives_its_turn(tmp_path: Path) -> None:

@@ -56,7 +56,6 @@ def test_harnesses(service: Service) -> None:
             "fake",
             "loadonly",
             "nosignin",
-            "prompted",
             "steering",
             "token",
             "windowed",

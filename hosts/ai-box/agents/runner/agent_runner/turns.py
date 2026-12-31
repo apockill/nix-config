@@ -3,8 +3,7 @@ running a turn, how it fails, and cancelling. A part of `Session`.
 
 A turn is one session/prompt, plus one for each message steered in as a prompt. The agent answers
 a prompt that was steered over at once, long before the work is done, so the turn ends when none
-of its prompts is open, and the last answer says how it ended. This is the same for every harness:
-one that isn't steered so has one prompt per turn.
+of its prompts is open, and the last answer says how it ended.
 
 A turn that fails is an `error` event with the agent's own error kind and data. A usage limit
 (limits.py) makes the session `limited` until the reset, and Alex is told once per reset; other
@@ -24,7 +23,7 @@ from acp.schema import InitializeResponse, PromptResponse
 
 from .agent import AUTH_REQUIRED, AgentExited, AgentProcess
 from .base import JsonValue
-from .config import REPEATED_FAILURES, SETUP_SECONDS, HarnessSpec
+from .config import REPEATED_FAILURES, SETUP_SECONDS
 from .errors import RunnerError
 from .events import Cancelled, Delivery, Failed, Prompted, TurnEnded
 from .inbox import Inbox
@@ -43,10 +42,6 @@ class Turns(Inbox):
     prompts: dict[asyncio.Task[PromptResponse], str]
     answered: asyncio.Queue[asyncio.Task[PromptResponse]]
     limit_notices: LimitNotices
-
-    @property
-    def spec(self) -> HarnessSpec:
-        raise NotImplementedError
 
     @property
     def alive(self) -> bool:
@@ -116,17 +111,14 @@ class Turns(Inbox):
         return "queued"
 
     async def steer(self, text: str) -> bool:
-        """Put a message into the running turn, the way the harness takes one (vendors.py); False
-        if it can't now, or ever."""
+        """Put a message into the running turn (vendors.py says how); False if it can't now."""
         assert self.agent and self.init
-        if self.spec.steer_by_prompt:
+        if not steers(self.init):
             if self.record.state != "running":
                 return False  # its own request is open; `unparked` sends what's queued
             self.queue.append(text)
             self.steer_queued()
             return True
-        if not steers(self.init):
-            return False
         raw = await self.agent.extension(
             STEERING, steering(self.agent_session, text), SETUP_SECONDS
         )
@@ -146,7 +138,7 @@ class Turns(Inbox):
     @override
     def unparked(self) -> None:
         """A request of the agent's was answered or withdrawn: what was queued meanwhile goes."""
-        if self.record.state == "running" and self.spec.steer_by_prompt:
+        if self.record.state == "running" and self.init and not steers(self.init):
             self.steer_queued()
         elif self.record.state == "idle" and self.queue:
             self.next_turn()

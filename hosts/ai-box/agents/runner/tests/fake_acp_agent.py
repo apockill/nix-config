@@ -7,12 +7,11 @@ advertises session/load but not session/resume (as agy does) and replays a messa
 FAKE_NO_MODEL=1 omits the model config option. FAKE_LOG names a file that
 gets every message the agent receives.
 
-FAKE_STEER_BY_PROMPT=1 takes a second prompt into the running turn as agy 1.6 does (see
-`steer_over`): the first is answered `end_turn` at once, some of its text comes after that, and a
-second prompt while a request is open is an error. "slow fail" and "slow limit <t>" answer with
-that failure instead when they're steered over; "slow cross" asks a permission just as the second
-prompt arrives, so that one is refused; "permission slow" goes on after its answer until
-cancelled or steered over.
+It takes a second prompt into the running turn as agy 1.6 does (see `steer_over`): the first is
+answered `end_turn` at once, some of its text comes after that, and a second prompt while a
+request is open is an error. "slow fail" and "slow limit <t>" answer with that failure instead
+when they're steered over; "slow cross" asks a permission just as the second prompt arrives, so
+that one is refused; "permission slow" goes on after its answer until cancelled or steered over.
 
 Turns that fail as claude-agent-acp 0.108 fails them (v2/outcome.js, result-end.js): "limit <t>"
 with a usage limit resetting at <t> (Unix seconds), "limit-unknown" with one that gives no reset time,
@@ -426,9 +425,7 @@ def main() -> None:
             send({"jsonrpc": "2.0", "id": rid, "result": {"outcome": "injected"}})
         elif method == "session/prompt":
             text = "".join(block.get("text", "") for block in params["prompt"])
-            if os.environ.get("FAKE_STEER_BY_PROMPT") and not steer_over(
-                rid, params["sessionId"]
-            ):
+            if not steer_over(rid, params["sessionId"]):
                 continue
             with lock:
                 current.append((rid, text))
