@@ -115,8 +115,13 @@ in
 
     aiBox.state.paths = {
       "${home}/.gemini" = {
+        backup = "restic";
+        why = "Antigravity CLI state: conversations and transcripts (kept forever), prompt history and settings.";
+      };
+      ${tokenFile} = {
+        file = true;
         backup = "cache";
-        why = "Antigravity CLI state: its sign-in (refresh token; restored from the vault when missing, agents/antigravity), settings, conversations and transcripts. Not backed up: holds a token, and the history is handy, not needed.";
+        why = "Antigravity's sign-in. antigravity-login restores it from the vault only when it's missing, so a backup must not bring back an old one.";
       };
       "${home}/.config/antigravity" = {
         backup = "cache";

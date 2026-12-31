@@ -21,8 +21,8 @@ in
   # Every claude here keeps its config in ~/.claude (CLAUDE_CONFIG_DIR, ./claude-code.nix), its
   # .claude.json included, so there's no ~/.claude.json to keep.
   aiBox.state.paths.${claudeDir} = {
-    backup = "cache";
-    why = "Claude Code (agents/claude): settings, .claude.json (folder trust, onboarding) and session transcripts, which the agent runner points at; handy across reboots, not needed on a new box.";
+    backup = "restic";
+    why = "Claude Code (agents/claude): session transcripts (kept forever; the agent runner points at them), prompt history, settings and .claude.json (folder trust, onboarding).";
   };
 
   # Sessions through the runner (../runner): Claude Code's own binary, on the subscription token.
@@ -78,6 +78,8 @@ in
               # Alex: Opus always at high effort (medium is the Claude Code default).
               effortLevel = "high";
               env.CLAUDE_CODE_EFFORT_LEVEL = "high";
+              # Keep session transcripts (Claude Code deletes them after 30 days by default).
+              cleanupPeriodDays = 36500; # 100 years; there is no "never"
             }
           )
         } "$HOME/.claude/settings.json"
