@@ -11,9 +11,8 @@ uncleared, or `none`. `arm:` is where the arm is: `released` (motors off, which 
 at its rest), `powered at its rest`, `powered out of its rest`, or `STUCK` once it has been
 powered out of its rest and still for STUCK_S (STUCK_IN_STRETCH_S while a lab stretch holds
 the desk). Nothing in the output ticks on its own, so Hermes's monitor mode runs the agent
-only when the alert or the arm's place changes. If lab-arm can't be read the script exits
-non-zero, which skips the tick without counting as a change (a restarting lab-arm is no
-news; apps-health reports one that stays down).
+only when the alert or the arm's place changes. While lab-arm can't be read the last output is
+repeated (a restarting lab-arm is no news); after UNREADABLE_S `arm:` says so.
 """
 
 from __future__ import annotations
@@ -44,6 +43,9 @@ STUCK_IN_STRETCH_S = 1800
 # This close to the rest's firmware angles on every joint J1-J6: at its rest (lab-motion's
 # AUTO_REST_TOL_RAD).
 REST_TOL_DEG = 3.0
+# The last output read from lab-arm; its mtime is when.
+LAST_OUTPUT = Path("/var/lib/hermes/.hermes/cache/arm-alert-last.txt")
+UNREADABLE_S = 10 * 60  # 10 minutes
 MSG_CHARS = 200
 
 
@@ -204,6 +206,19 @@ def stretch_holder() -> str | None:
         return None
 
 
+def unreadable_output(now: float) -> str:
+    """What to print while lab-arm can't be read: the last output, its `arm:` line replaced
+    once that is older than UNREADABLE_S."""
+    try:
+        last = LAST_OUTPUT.read_text()
+        if now - LAST_OUTPUT.stat().st_mtime < UNREADABLE_S:
+            return last
+        alert = last.splitlines()[0]
+    except (OSError, IndexError):
+        alert = "alert: unknown"
+    return f"{alert}\narm: unknown, lab-arm hasn't answered for over 10 minutes"
+
+
 def main() -> int:
     try:
         st = box_json("state")["state"]
@@ -223,9 +238,14 @@ def main() -> int:
         TypeError,
     ) as e:
         print(f"arm-alert: can't read lab-arm: {e}", file=sys.stderr)
-        return 1
-    print(alert_line(alert))
-    print(arm_line(st, rest_deg, events, stretch_holder(), time.time()))
+        print(unreadable_output(time.time()))
+        return 0
+    output = (
+        f"{alert_line(alert)}\n"
+        f"{arm_line(st, rest_deg, events, stretch_holder(), time.time())}"
+    )
+    LAST_OUTPUT.write_text(output)
+    print(output)
     return 0
 
 

@@ -22,9 +22,10 @@
         servo_error = a servo reported an error; power = the motors' power changed unasked.
       - `arm:` where the arm is: `released at its rest [at <time>]` (motors off, the safe
         state), `powered at its rest`, `powered out of its rest` (normal while someone works),
-        `unknown` (lab-arm lost its link to the arm), or `STUCK ...`: powered out of its rest
-        and not moving for over 5 minutes (30 while a lab stretch is held), which joints are
-        away from the rest, whether the gripper's servo is silent, and who holds the stretch.
+        `unknown` (lab-arm lost its link to the arm, or doesn't answer itself), or `STUCK ...`:
+        powered out of its rest and not moving for over 5 minutes (30 while a lab stretch is
+        held), which joints are away from the rest, whether the gripper's servo is silent, and
+        who holds the stretch.
 
       Decide from the current output and the diff:
       - A new alert (none before, or a different kind or time), or a new kind under `later
@@ -35,8 +36,8 @@
         joints, whether the gripper servo is silent, and that lab-motion's automatic dock did
         not bring it home. Recovery for Hermes or Alex: `box lab-motion rest`, then
         `box lab-arm release`; if moves are refused, the arm needs a hand at the desk.
-      - `arm:` became unknown: say lab-arm lost its link to the arm, so nothing can tell
-        where it is or dock it.
+      - `arm:` became unknown: say which it is (lab-arm lost its link to the arm, or lab-arm
+        doesn't answer), so nothing can tell where the arm is or dock it.
       - `arm:` left STUCK or unknown: one short line on where it is now (e.g. "The arm is back:
         released at its rest at 02:14.").
       - With a servo_dropout alert (its kind or under `later also`) or the gripper servo

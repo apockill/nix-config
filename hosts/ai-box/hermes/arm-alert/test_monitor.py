@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import monitor
 import pytest
 
@@ -152,3 +155,32 @@ def test_a_disconnected_arm_is_unknown() -> None:
     assert monitor.arm_line(st, REST, [], None, NOW) == (
         "arm: unknown, lab-arm's link to it is disconnected"
     )
+
+
+def test_an_unreadable_lab_arm_is_reported_only_after_a_while(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    last = tmp_path / "last.txt"
+    monkeypatch.setattr(monitor, "LAST_OUTPUT", last)
+    gone = "arm: unknown, lab-arm hasn't answered for over 10 minutes"
+    assert monitor.unreadable_output(NOW) == f"alert: unknown\n{gone}"
+    last.write_text("alert: none\narm: powered at its rest")
+    os.utime(last, (NOW, NOW))
+    assert monitor.unreadable_output(NOW + 60) == last.read_text()
+    assert (
+        monitor.unreadable_output(NOW + monitor.UNREADABLE_S) == f"alert: none\n{gone}"
+    )
+
+
+def test_main_repeats_the_last_output_while_lab_arm_is_down(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def down(*_args: str) -> monitor.Answer:
+        raise RuntimeError("lab-arm is down")
+
+    last = tmp_path / "last.txt"
+    last.write_text("alert: none\narm: powered at its rest")
+    monkeypatch.setattr(monitor, "LAST_OUTPUT", last)
+    monkeypatch.setattr(monitor, "box_json", down)
+    assert monitor.main() == 0
+    assert capsys.readouterr().out == "alert: none\narm: powered at its rest\n"
