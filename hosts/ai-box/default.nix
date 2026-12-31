@@ -3,7 +3,12 @@
 # Agent accounts and their tooling should live alongside alex's, e.g.
 # users/<agent>/default.nix imported here, so they can differ from alex's
 # personal setup without touching agilite.
-{ inputs, config, ... }:
+{
+  inputs,
+  config,
+  pkgs,
+  ...
+}:
 {
   imports = [
     inputs.disko.nixosModules.disko
@@ -72,6 +77,15 @@
     randomizedDelaySec = "5min";
     allowReboot = false;
   };
+  # Skip the run when master is already both live and the boot default. If the eval fails, the
+  # upgrade runs and reports the error itself.
+  systemd.services.nixos-upgrade.serviceConfig.ExecCondition =
+    pkgs.writeShellScript "nixos-upgrade-needed" ''
+      new=$(nix eval --raw --refresh \
+        github:apockill/nix-config#nixosConfigurations.ai-box.config.system.build.toplevel.outPath) || exit 0
+      [ "$new" != "$(readlink -f /run/current-system)" ] ||
+        [ "$new" != "$(readlink -f /nix/var/nix/profiles/system)" ]
+    '';
 
   # Builds share the box with services that must stay responsive: llama-server
   # keeps about 22 GB of the 61 GB resident. Nix's defaults (max-jobs = auto,
