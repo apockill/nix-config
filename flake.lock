@@ -1,5 +1,25 @@
 {
   "nodes": {
+    "agents-cli": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798694405,
+        "narHash": "sha256-YlpZd9XxdsIp+fKuAk55+SCoKq0v6BN5zHqQjogmUkM=",
+        "owner": "apockill",
+        "repo": "agents-cli",
+        "rev": "541cc4d3efcb1e37eb39b1e3f10232210007fceb",
+        "type": "github"
+      },
+      "original": {
+        "owner": "apockill",
+        "repo": "agents-cli",
+        "type": "github"
+      }
+    },
     "antigravity-nix": {
       "inputs": {
         "flake-utils": "flake-utils",
@@ -350,6 +370,7 @@
     },
     "root": {
       "inputs": {
+        "agents-cli": "agents-cli",
         "antigravity-nix": "antigravity-nix",
         "claude-code-nix": "claude-code-nix",
         "disko": "disko",

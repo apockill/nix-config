@@ -1,41 +1,63 @@
-# Coding cards on the agent runner: `agent kanban-lane` (agents/runner/agent_runner/kanban_lane.py)
-# works each kanban card assigned to `coder` as a runner job and waits on it without a model.
+# Coding cards on the agent runner: ./kanban_lane.py works each kanban card assigned to `coder` as a
+# runner job and waits on it without a model.
 #
 # Standard Hermes, used as documented:
 #   - the board and its dispatcher: it starts no worker for a `coder` card (`skipped_nonspawnable`);
 #     runs, taking back a claim that ran out (a failure booked), notify-subscribe
 #   - the `hermes kanban` CLI: list, claim, show, context, heartbeat, comment, complete, block
 # Homegrown:
-#   - card-lane, a user service beside the runner's: `agent kanban-lane`
+#   - card-lane, a user service beside the runner's: ./kanban_lane.py, on the client of the runner's
+#     package (agents-cli)
 #   - aiBox.agents.cardLane.harness: the harness for coder cards
-#   - the check: kanban_lane.py's tests, the last of them on Hermes's own board (the dispatcher's
-#     tick included), so a Hermes release that changes what the lane relies on fails the build
+#   - the check, in its build: ./test_kanban_lane.py, its last test on Hermes's own board (the
+#     dispatcher's tick included), so a Hermes release that changes what the lane relies on fails it
 {
   config,
+  inputs,
   lib,
+  pkgs,
   ...
 }:
 let
   cfg = config.services.hermes-agent;
   lane = config.aiBox.agents.cardLane;
-  runner = config.aiBox.agents.runner.package;
+  runner = config.aiBox.agents.runner;
   hermes = "${cfg.package}/bin/hermes";
+  py = pkgs.python3Packages;
+
+  kanbanLane = py.buildPythonApplication {
+    pname = "kanban-lane";
+    version = "1";
+    pyproject = false;
+    dontUnpack = true;
+    dependencies = [ runner.package ];
+    nativeCheckInputs = [ py.pytest ];
+    installPhase = ''
+      install -D ${./kanban_lane.py} $out/bin/kanban-lane
+    '';
+    # The tests share agents-cli's: its stand-in agent, and the runner's service around it.
+    checkPhase = ''
+      mkdir tests
+      cp ${inputs.agents-cli}/tests/{conftest,fake_acp_agent}.py tests
+      cp ${./kanban_lane.py} tests/kanban_lane.py
+      cp ${./test_kanban_lane.py} tests/test_kanban_lane.py
+      AGENT_RUNNER_HERMES=${hermes} pytest -q -p no:cacheprovider tests
+    '';
+    makeWrapperArgs = [
+      "--set-default"
+      "AGENT_RUNNER_SOCKET"
+      runner.socket
+    ];
+    meta.mainProgram = "kanban-lane";
+  };
 
   command = [
-    (lib.getExe runner)
-    "kanban-lane"
+    (lib.getExe kanbanLane)
     "--hermes"
     hermes
     "--harness"
     lane.harness
   ];
-
-  check = runner.overridePythonAttrs {
-    pname = "card-lane-check";
-    checkPhase = ''
-      AGENT_RUNNER_HERMES=${hermes} pytest -q -p no:cacheprovider tests/test_kanban_lane.py
-    '';
-  };
 in
 {
   options.aiBox.agents.cardLane = {
@@ -72,6 +94,5 @@ in
       };
       Install.WantedBy = [ "default.target" ];
     };
-    system.checks = [ check ];
   };
 }

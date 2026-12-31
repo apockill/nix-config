@@ -1,7 +1,8 @@
-"""`agent kanban-lane`: the Hermes kanban cards assigned to `coder`, worked as runner jobs.
+#!/usr/bin/env python3
+"""The Hermes kanban cards assigned to `coder`, worked as jobs on the agent runner.
 
-The runner's one coupling to Hermes; nix-config's hosts/ai-box/hermes/card-lane runs it as the user
-service card-lane, and its build runs this module's tests against Hermes's own CLI. Hermes's
+The user service card-lane (./default.nix) runs it, on the client of the runner's package
+(agent_runner, from agents-cli), and its build runs the tests against Hermes's own CLI. Hermes's
 dispatcher starts no worker for a `coder` card (`skipped_nonspawnable`) and keeps the rest of the
 board: runs, comments, taking back a claim that ran out, notifications. The lane talks to the board
 only through the `hermes kanban` CLI. Every POLL_SECONDS it claims each ready `coder` card and
@@ -26,6 +27,7 @@ one worked for longer, goes back to ready, a failure booked.
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import json
 import os
@@ -39,12 +41,11 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 from typing import NoReturn
 
+from agent_runner.client import Client, ClientError
+from agent_runner.jobs import JobError, JobSpec, answer_body, slug, start_request
+from agent_runner.render import asked
+from agent_runner.wait import Waiting, Woken, wait
 from pydantic import BaseModel
-
-from .client import Client, ClientError
-from .jobs import JobError, JobSpec, answer_body, slug, start_request
-from .render import asked
-from .wait import Waiting, Woken, wait
 
 LANE = "coder"
 CLAIM_SECONDS = 86400
@@ -270,7 +271,7 @@ def work(
     except Blocked:
         return
     except (ClientError, BoardError, JobError) as e:
-        print(f"agent kanban-lane: card {board.card}: {e}", file=sys.stderr, flush=True)
+        print(f"kanban-lane: card {board.card}: {e}", file=sys.stderr, flush=True)
         with contextlib.suppress(BoardError):
             board.block("transient", f"the lane stopped: {e}")
 
@@ -292,7 +293,7 @@ class Lane:
             try:
                 board = take(self.hermes, card, claim=status == "ready")
             except BoardError as e:  # another claim won, most likely
-                print(f"agent kanban-lane: {e}", file=sys.stderr, flush=True)
+                print(f"kanban-lane: {e}", file=sys.stderr, flush=True)
                 continue
             client = Client(self.client.socket_path)  # the thread's own connections
             args = (client, board, self.harness, status != "ready", self.how)
@@ -309,5 +310,18 @@ class Lane:
                 self.tick(status)
                 status = "ready"
             except BoardError as e:
-                print(f"agent kanban-lane: {e}", file=sys.stderr, flush=True)
+                print(f"kanban-lane: {e}", file=sys.stderr, flush=True)
             time.sleep(every)
+
+
+def main() -> NoReturn:
+    p = argparse.ArgumentParser(prog="kanban-lane", description=__doc__)
+    p.add_argument("--harness", help="the harness (default: the runner's)")
+    p.add_argument("--hermes", default="hermes", help="the hermes command")
+    args = p.parse_args()
+    client = Client(os.environ["AGENT_RUNNER_SOCKET"])
+    Lane(client, args.hermes, args.harness).run()
+
+
+if __name__ == "__main__":
+    main()

@@ -20,6 +20,12 @@
       url = "github:sadjow/claude-code-nix";
     };
 
+    # The agent runner on ai-box: `agent`, its service and CLI (hosts/ai-box/agents/runner).
+    agents-cli = {
+      url = "github:apockill/agents-cli";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Jetson (ai-box) support. jetpack-nixos tracks the same NixOS release.
     jetpack-nixos = {
       url = "github:anduril/jetpack-nixos";
@@ -66,7 +72,9 @@
       # The Python lint (./lint.nix), for `nix flake check` on either host's platform; ai-box's
       # system build includes it too.
       checks = nixpkgs.lib.genAttrs [ "aarch64-linux" "x86_64-linux" ] (system: {
-        python-lint = nixpkgs.legacyPackages.${system}.callPackage ./lint.nix { };
+        python-lint = nixpkgs.legacyPackages.${system}.callPackage ./lint.nix {
+          inherit (inputs) agents-cli;
+        };
       });
 
       # Firmware flash script for ai-box, run from an x86_64 machine (NVIDIA's
