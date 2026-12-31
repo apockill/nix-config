@@ -1,6 +1,6 @@
 """kanban_lane.py: kanban cards worked as jobs, against the stand-in agent and a stand-in
 `hermes` that records its calls and prints the card's context from a file; and, given Hermes
-(AGENT_RUNNER_HERMES: nix-config's card-lane check), against Hermes's own board."""
+(AGENT_RUNNER_HERMES: card-lane's build), against Hermes's own board."""
 
 from __future__ import annotations
 
@@ -12,13 +12,13 @@ import sys
 import time
 from pathlib import Path
 
+import kanban_lane
 import pytest
-from agent_runner import kanban_lane
 from agent_runner.base import JsonObject, JsonValue
 from agent_runner.events import Prompted
-from agent_runner.kanban_lane import CLAIM_SECONDS, MARKER, Board, Lane, kanban, work
 from agent_runner.wait import Waiting
 from conftest import Service, dig
+from kanban_lane import CLAIM_SECONDS, MARKER, Board, Lane, kanban, work
 
 QUICK = Waiting(marker=re.compile(MARKER), every=0.05, timeout=10, idle=1)
 HERMES = os.environ.get("AGENT_RUNNER_HERMES")

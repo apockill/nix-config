@@ -9,22 +9,12 @@ target-version = "py313"
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "UP", "B", "PGH", "SIM", "RET", "PTH", "PL", "RUF"]
 
-[tool.ruff.lint.pylint]
-# Raised for the runner's CLI: one branch per verb, one statement per option.
-max-branches = 20
-max-statements = 60
-max-args = 6
-
 [tool.ruff.lint.per-file-ignores]
 # Tests compare against literal values.
 "**/test_*.py" = ["PLR2004"]
 "**/tests/*.py" = ["PLR2004"]
-# Scripted fake agent: one branch per script, log open for the process's life.
-"**/tests/fake_acp_agent.py" = ["PLR0911", "PLR0912", "PLR0915", "RET502", "RET503", "SIM115"]
 # Each test imports its own library.
 "distrobox-envs/ubuntu-python/tests/library_tests.py" = ["PLC0415"]
-# pydantic models; ruff can't see their base class.
-"hosts/ai-box/agents/runner/agent_runner/{api_types,config,store}.py" = ["RUF012"]
 
 [tool.pyrefly]
 # Same as sites: strict, Any banned.
@@ -32,8 +22,6 @@ preset = "strict"
 python-version = "3.13"
 # Tests import their script by bare name.
 enable-fallback-search-path = true
-# Checked in its own folder, with its own config.
-project-excludes = ["hosts/ai-box/agents/runner"]
 # Not in the lint environment.
 ignore-missing-imports = ["cv2", "numpy", "torch", "genesis", "gymnasium", "PIL", "asciimatics.*", "magic"]
 

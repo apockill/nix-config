@@ -2,14 +2,12 @@
 #
 # One service holds every session: it starts the harness's own ACP server for each one
 # (claude-agent-acp, `agy acp`) and serves a local API on a unix socket. `agent` is its CLI and
-# the service (`agent serve`): sessions, and jobs (a session named after a title, its task file the
-# first message). ./README.md says what it is and how it behaves; the API is in
-# ./agent_runner/api_types.py and the CLI in `agent --help`. The code is the typed package
-# ./agent_runner (one concern per module, listed in its __init__.py), on the ACP Python SDK,
-# pydantic, FastAPI and uvicorn; ./tests has a test module per source module, the end-to-end
-# tests against ./tests/fake_acp_agent.py, and live smoke tests that skip without a sign-in. The
-# package's build runs pyrefly and the tests, so a type error or a failing test fails the
-# system build.
+# the service (`agent serve`). Its code, and what it is and how it behaves, are in agents-cli
+# (the flake input; github.com/apockill/agents-cli); here is what's about this machine: the
+# harnesses file, the service and its settings.
+#
+# To change the runner, change agents-cli, then `nix flake update agents-cli` here. To try a checkout
+# first, build with `--override-input agents-cli path:<checkout>`.
 #
 # It's a user service of the agent's user, not part of the Hermes gateway, so a gateway restart
 # (every switch that touches it) leaves sessions running. A switch doesn't restart it either
@@ -21,6 +19,7 @@
 # environment, mode, transcript path. The runner itself knows only ACP.
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -54,59 +53,26 @@ let
     }
   );
 
-  py = pkgs.python3Packages;
-  agentRunner = py.buildPythonApplication {
-    pname = "agent-runner";
-    version = "1";
-    pyproject = true;
-    src = lib.fileset.toSource {
-      root = ./.;
-      fileset = lib.fileset.unions [
-        ./pyproject.toml
-        (lib.fileset.fileFilter (f: f.hasExt "py") ./agent_runner)
-        (lib.fileset.fileFilter (f: f.hasExt "py") ./tests)
-      ];
-    };
-    build-system = [ py.setuptools ];
-    # The ACP Python SDK (agentclientprotocol/python-sdk) and the API's web stack, from nixpkgs.
-    dependencies = [
-      py.agent-client-protocol
-      py.pydantic
-      py.fastapi
-      py.starlette
-      py.uvicorn
-      py.httpx
-    ];
-    nativeCheckInputs = [
-      py.pytest
-      pkgs.pyrefly
-    ];
-    # The type check (pyproject.toml's settings) and the tests are part of the build: either
-    # failing fails the toplevel. The live smoke tests (tests/test_live.py) skip here: the
-    # sandbox has no sign-in.
-    checkPhase = ''
-      runHook preCheck
-      pyrefly check --progress-bar=no
-      pytest -q -p no:cacheprovider tests
-      runHook postCheck
-    '';
-    pythonImportsCheck = [ "agent_runner" ];
-    makeWrapperArgs = [
-      "--set-default"
-      "AGENT_RUNNER_SOCKET"
-      runnerCfg.socket
-      "--set-default"
-      "AGENT_RUNNER_STATE"
-      state
-      "--set-default"
-      "AGENT_RUNNER_HARNESSES"
-      "${harnessesFile}"
-      "--set-default"
-      "AGENT_RUNNER_NOTIFY"
-      "notify-alex"
-    ];
-    meta.mainProgram = "agent";
-  };
+  # agents-cli's package (its build runs the type check and the tests), with this machine's
+  # settings as the wrapper's defaults.
+  agentRunner =
+    inputs.agents-cli.packages.${pkgs.stdenv.hostPlatform.system}.default.overridePythonAttrs
+      {
+        makeWrapperArgs = [
+          "--set-default"
+          "AGENT_RUNNER_SOCKET"
+          runnerCfg.socket
+          "--set-default"
+          "AGENT_RUNNER_STATE"
+          state
+          "--set-default"
+          "AGENT_RUNNER_HARNESSES"
+          "${harnessesFile}"
+          "--set-default"
+          "AGENT_RUNNER_NOTIFY"
+          "notify-alex"
+        ];
+      };
 
   # The service gets only the secrets its harnesses pass through (the subscription token), read from
   # the secrets file, which may not be there yet at boot: user services can't wait for
@@ -144,7 +110,7 @@ in
       type = lib.types.str;
       readOnly = true;
       default = "${state}/sock";
-      description = "The runner's API (agent_runner/api_types.py): HTTP on a unix socket (0600), the agent's user only; from inside a session only if it was started with allow_runner.";
+      description = "The runner's API (agents-cli's agent_runner/api_types.py): HTTP on a unix socket (0600), the agent's user only; from inside a session only if it was started with allow_runner.";
     };
     notifyUnansweredAfter = lib.mkOption {
       type = lib.types.ints.positive;
@@ -225,7 +191,7 @@ in
         Environment = [
           "PATH=/run/wrappers/bin:/etc/profiles/per-user/${cfg.user}/bin:/run/current-system/sw/bin"
           "LANG=C.UTF-8"
-          # Its cgroup is its own: a caller in it is one of its harnesses' processes (peers.py).
+          # Its cgroup is its own: a caller in it is one of its harnesses' processes.
           "AGENT_RUNNER_OWN_CGROUP=1"
         ];
         # Its socket, records and event logs (tool outputs, file contents) are its user's only;

@@ -5,22 +5,20 @@
 {
   lib,
   runCommand,
+  stdenv,
   python3,
   ruff,
   black,
   pyrefly,
+  agents-cli,
 }:
 let
-  # pyrefly reads the types of the libraries the code imports, from this Python: the agent
-  # runner's, discord-tool's and pytest's, for the tests.
+  # pyrefly reads the types of the libraries the code imports, from this Python: the agent runner's
+  # (agents-cli) for the card lane, discord-tool's, and pytest's for the tests.
   python = python3.withPackages (ps: [
     ps.pytest
-    ps.agent-client-protocol
-    ps.pydantic
-    ps.fastapi
-    ps.starlette
-    ps.uvicorn
-    ps.httpx
+    # Untested here: its tests run where the system builds it.
+    (agents-cli.packages.${stdenv.hostPlatform.system}.default.overridePythonAttrs { doCheck = false; })
     ps.discordpy
   ]);
   src = lib.fileset.toSource {
@@ -45,9 +43,8 @@ runCommand "python-lint"
     black --check .
     # The library types come from the lint Python alone, not the PYTHONPATH black's hook sets.
     unset PYTHONPATH
-    # Each folder with its own settings: the agent runner (as its build checks it), then the rest
-    # of the repository.
-    (cd hosts/ai-box/agents/runner && pyrefly check --progress-bar=no)
+    # The card lane's test uses the runner's test helpers, as in its build.
+    cp ${agents-cli}/tests/{conftest,fake_acp_agent}.py hosts/ai-box/hermes/card-lane
     pyrefly check --progress-bar=no
     touch $out
   ''
