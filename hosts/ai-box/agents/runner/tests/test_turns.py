@@ -104,8 +104,8 @@ def test_repeated_failures_are_told_once(service: Service) -> None:
 def test_queued_messages_survive_a_runner_restart_and_go_first(
     service: Service,
 ) -> None:
-    service.start_session("q", "slow")
-    service.wait_state("q", "running")
+    service.start_session("q", "permission")
+    service.wait_state("q", "waiting")
     assert service.call("POST", "/v1/sessions/q/send", {"text": "first"}) == {
         "delivery": "queued"
     }
@@ -134,7 +134,7 @@ def test_queued_messages_survive_a_runner_restart_and_go_first(
         for e in service.events("q")
         if isinstance(e.body, Prompted) and e.body.delivery == "sent"
     ]
-    assert sent == ["slow", "first", "second"]
+    assert sent == ["permission", "first", "second"]
     assert service.status("q").queued == []
 
 

@@ -66,11 +66,11 @@ state (hermes/AGENTS.md).
 """
 
 SEND = """\
-sent: a new turn. steered: a turn was running and the harness took the message into it (Claude).
-queued: a turn was running and the harness can't be steered (Antigravity); it goes when the turn
-ends, survives a runner restart, and goes before a newer message. An offline session (or a failed
-one that had started) is resumed first. A stopped session refuses it, and a limited one until the
-reset.
+sent: a new turn. steered: a turn was running and the harness took the message into it.
+queued: a turn was running and couldn't take it now (a permission request or question is open, or
+the harness refused it); it goes as soon as it can, at the latest when the turn ends, survives a
+runner restart, and goes before a newer message. An offline session (or a failed one that had
+started) is resumed first. A stopped session refuses it, and a limited one until the reset.
 """
 
 ANSWER = """\

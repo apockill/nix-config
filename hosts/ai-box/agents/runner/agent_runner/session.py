@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import override
 
 from acp.exceptions import RequestError
-from acp.schema import InitializeResponse
+from acp.schema import InitializeResponse, PromptResponse
 
 from .agent import AUTH_REQUIRED, AgentExited, AgentProcess, agent_env
 from .bus import EventBus
@@ -64,6 +64,8 @@ class Session(Turns):
         self.parking = Parking()
         self.waiting = defaultdict(deque)
         self.turn: asyncio.Task[None] | None = None
+        self.prompts: dict[asyncio.Task[PromptResponse], str] = {}
+        self.answered: asyncio.Queue[asyncio.Task[PromptResponse]] = asyncio.Queue()
         self.open_lock = asyncio.Lock()
         self.stopping = False
         # Set by the agent's first update or request after a prompt (start waits for it).

@@ -18,8 +18,9 @@ It returns (and the CLI exits 0, so a background waiter wakes its owner) when th
 
 The first word is the outcome. A marker counts from the session's last prompt (a message sent or
 steered in), so one printed before the waiter started counts, and one from an earlier turn
-doesn't; prompts themselves are never searched. The runner restarting doesn't end the waiter: it
-reconnects for up to 120 s (RECONNECT_SECONDS).
+doesn't. After a steered message it counts once the turn is over: what the agent wrote before
+reading the message can still arrive after it. Prompts themselves are never searched. The runner
+restarting doesn't end the waiter: it reconnects for up to 120 s (RECONNECT_SECONDS).
 """
 
 from __future__ import annotations
@@ -82,6 +83,7 @@ class Turn:
         self.client = client
         self.seq = 0
         self.events: list[Event] = []
+        self.steered = False
 
     def read(self) -> None:
         for event in self.client.events(f"{self.path}?since={self.seq}"):
@@ -91,6 +93,7 @@ class Turn:
             body = event.body
             if isinstance(body, Prompted) and body.delivery != "queued":
                 self.events = []
+                self.steered = body.delivery == "steered"
             self.events.append(event)
 
     def markers(self, marker: re.Pattern[str]) -> list[str]:
@@ -148,7 +151,8 @@ def check(
             request_id, what = asked(event)
             asks.append(f"{request_id} {event.kind}: {what}")
         return Woken(["WAITING", *asks, *turn.last(12)]), s.state
-    if found := turn.markers(how.marker):
+    ended = s.state != "running" or not turn.steered
+    if ended and (found := turn.markers(how.marker)):
         return Woken([f"MARKER {found[-1]}"]), s.state
     # Limited, or offline (the runner restarted) with the limit still on: sends are refused.
     if s.state in ("limited", "offline") and active(s.limit, clock.now()):

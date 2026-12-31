@@ -7,6 +7,12 @@ advertises session/load but not session/resume (as agy does) and replays a messa
 FAKE_NO_MODEL=1 omits the model config option. FAKE_LOG names a file that
 gets every message the agent receives.
 
+It takes a second prompt into the running turn as agy 1.6 does (see `steer_over`): the first is
+answered `end_turn` at once, some of its text comes after that, and a second prompt while a
+request is open is an error. "slow fail" and "slow limit <t>" answer with that failure instead
+when they're steered over; "slow cross" asks a permission just as the second prompt arrives, so
+that one is refused; "permission slow" goes on after its answer until cancelled or steered over.
+
 Turns that fail as claude-agent-acp 0.108 fails them (v2/outcome.js, result-end.js): "limit <t>"
 with a usage limit resetting at <t> (Unix seconds), "limit-unknown" with one that gives no reset time,
 "fail" with a server error. "call <socket> <path>" has a tool's process (a grandchild) GET the
@@ -36,6 +42,17 @@ answers: dict[RpcId, dict[str, Json]] = {}
 answered = threading.Condition(lock)
 request_ids = itertools.count(1000)
 cancelled = threading.Event()
+# The prompt being worked on (its id and text), and the requests waiting for the client.
+current: list[tuple[RpcId, str]] = []
+asking: set[RpcId] = set()
+
+
+def finish(rid: RpcId) -> bool:
+    """Whether a prompt is still to be answered: not if it was steered over."""
+    with lock:
+        still = [p for p in current if p[0] == rid]
+        current[:] = [p for p in current if p[0] != rid]
+        return bool(still)
 
 
 def send(msg: dict[str, Json]) -> None:
@@ -72,6 +89,7 @@ def next_request_id() -> int:
 def ask(method: str, params: dict[str, Json]) -> dict[str, Json]:
     """A request to the client; waits for its answer (its result, or its error)."""
     rid = next_request_id()
+    asking.add(rid)
     send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
     with answered:
         answered.wait_for(lambda: rid in answers)
@@ -111,6 +129,58 @@ def call_runner(sock: str, path: str, escaped: bool) -> str:
         return f.read().strip()
 
 
+PERMISSION: dict[str, Json] = {
+    "toolCall": {"toolCallId": "t1", "title": "touch x"},
+    "options": [
+        {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
+        {"optionId": "reject", "name": "Reject", "kind": "reject_once"},
+    ],
+}
+
+
+def steer_over(rid: RpcId, session: str) -> bool:
+    """A prompt while another is open: answers that one and says a last word of its turn; False
+    (and an error) while a request is open."""
+    with lock:
+        before = current[0] if current else None
+    if before and before[1] == "slow cross":
+        current[0] = (before[0], "slow")  # it asks once
+        params: dict[str, Json] = {"sessionId": session, **PERMISSION}
+        ask_later = threading.Thread(
+            target=ask, args=("session/request_permission", params), daemon=True
+        )
+        ask_later.start()
+        while not asking:
+            time.sleep(0.01)
+    if asking:
+        error: Json = {"code": -32603, "message": "a request is open"}
+        send({"jsonrpc": "2.0", "id": rid, "error": error})
+        return False
+    if before and finish(before[0]):
+        how = before[1].removeprefix("slow").strip()
+        if how.startswith(("fail", "limit")):
+            fail(before[0], how)
+        else:
+            result: Json = {"stopReason": "end_turn"}
+            send({"jsonrpc": "2.0", "id": before[0], "result": result})
+        say(session, "late words\n")
+    return True
+
+
+def fail(rid: RpcId, how: str) -> None:
+    if how == "fail":
+        return turn_error(rid, "API Error: 500", {"errorKind": "server_error"})
+    data: dict[str, Json] = {"errorKind": "rate_limit"}
+    if how != "limit-unknown":
+        data["rateLimit"] = {
+            "status": "rejected",
+            "resetsAt": int(how.split()[1]),
+            "rateLimitType": "five_hour",
+            "utilization": 1.0,
+        }
+    turn_error(rid, "You've hit your session limit · resets 7am", data)
+
+
 def turn_error(rid: RpcId, message: str, data: dict[str, Json]) -> None:
     error: dict[str, Json] = {
         "code": -32603,
@@ -122,22 +192,14 @@ def turn_error(rid: RpcId, message: str, data: dict[str, Json]) -> None:
 
 def turn(rid: RpcId, session: str, text: str) -> None:
     def done(reason: str = "end_turn") -> None:
-        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": reason}})
+        if finish(rid):
+            send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": reason}})
 
     scripted = [line[6:] for line in text.splitlines() if line.startswith("fake: ")]
     text = scripted[-1] if scripted else text
-    if text.startswith("limit"):
-        data: dict[str, Json] = {"errorKind": "rate_limit"}
-        if text != "limit-unknown":
-            data["rateLimit"] = {
-                "status": "rejected",
-                "resetsAt": int(text.split()[1]),
-                "rateLimitType": "five_hour",
-                "utilization": 1.0,
-            }
-        return turn_error(rid, "You've hit your session limit · resets 7am", data)
-    if text == "fail":
-        return turn_error(rid, "API Error: 500", {"errorKind": "server_error"})
+    if text == "fail" or text.startswith("limit"):
+        finish(rid)
+        return fail(rid, text)
     if text.startswith("call"):
         _, sock, path = text.split()
         say(session, call_runner(sock, path, text.startswith("call-escaped")))
@@ -164,7 +226,7 @@ def turn(rid: RpcId, session: str, text: str) -> None:
         keys = ("RUNNER_TEST_VAR", "ANTHROPIC_API_KEY", "PASSED_TOKEN")
         say(session, " ".join(f"{k}={os.environ.get(k, '-')}" for k in keys))
         return done()
-    if text == "permission":
+    if text.startswith("permission"):
         update(
             session,
             {
@@ -177,16 +239,12 @@ def turn(rid: RpcId, session: str, text: str) -> None:
         )
         result = ask(
             "session/request_permission",
-            {
-                "sessionId": session,
-                "toolCall": {"toolCallId": "t1", "title": "touch x"},
-                "options": [
-                    {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
-                    {"optionId": "reject", "name": "Reject", "kind": "reject_once"},
-                ],
-            },
+            {"sessionId": session, **PERMISSION},
         )
         say(session, f"permission: {json.dumps(result['outcome'])}")
+        if text.endswith("slow"):
+            cancelled.clear()
+            cancelled.wait(30)
         return done()
     if text == "question":
         result = ask(
@@ -205,7 +263,7 @@ def turn(rid: RpcId, session: str, text: str) -> None:
         )
         say(session, f"question: {json.dumps(result)}")
         return done()
-    if text == "slow":
+    if text.startswith("slow"):
         cancelled.clear()
         say(session, "working")
         cancelled.wait(30)
@@ -287,6 +345,7 @@ def main() -> None:
             log.flush()
         method, rid, params = msg.get("method"), msg.get("id"), msg.get("params") or {}
         if method is None:
+            asking.discard(rid)
             with answered:
                 answers[rid] = msg.get("result", msg.get("error"))
                 answered.notify_all()
@@ -366,6 +425,10 @@ def main() -> None:
             send({"jsonrpc": "2.0", "id": rid, "result": {"outcome": "injected"}})
         elif method == "session/prompt":
             text = "".join(block.get("text", "") for block in params["prompt"])
+            if not steer_over(rid, params["sessionId"]):
+                continue
+            with lock:
+                current.append((rid, text))
             threading.Thread(
                 target=turn, args=(rid, params["sessionId"], text), daemon=True
             ).start()

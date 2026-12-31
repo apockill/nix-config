@@ -141,9 +141,9 @@ def test_questions_are_answered_as_forms(service: Service) -> None:
     assert json.loads(said) == {"action": "accept", "content": {"colour": "blue"}}
 
 
-def test_a_message_during_a_turn_is_queued_then_sent(service: Service) -> None:
-    service.start_session("busy", "slow")
-    service.wait_state("busy", "running")
+def test_cancel_drops_queued_messages(service: Service) -> None:
+    service.start_session("busy", "permission")
+    service.wait_state("busy", "waiting")
     assert service.client.send("busy", "next").delivery == "queued"
     assert service.status("busy").queued == ["next"]
     service.call("POST", "/v1/sessions/busy/cancel", {})
