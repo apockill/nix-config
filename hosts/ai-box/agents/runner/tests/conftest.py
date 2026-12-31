@@ -145,6 +145,7 @@ class Service:
 
 HARNESSES: JsonObject = {
     "steering": fake_harness(FAKE_STEERING="1"),
+    "prompted": {**fake_harness(FAKE_STEER_BY_PROMPT="1"), "steer_by_prompt": True},
     "nosignin": fake_harness(FAKE_AUTH="fail-new"),
     "loadonly": fake_harness(FAKE_LOAD_ONLY="1"),
     "configmodel": fake_harness(FAKE_CONFIG_MODEL="1"),

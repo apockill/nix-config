@@ -9,6 +9,11 @@ the harness's loop, prompts, tools, skills, subagents and transcript are its own
 only starts, watches, steers and stops it. Sessions outlive their callers: Hermes and Sculpt start
 jobs, and Alex watches and steers them in the live view.
 
+**A slim shim, for any harness.** The next harness may come from any vendor, so adding one should
+be simple: its own directory beside this one, declaring `aiBox.agents.runner.harnesses.<name>`,
+and no change here. Build on what ACP gives every harness; where one differs, let it say so in one
+small option with a plain default, and don't rely on a feature only one of them has.
+
 - **Use it** with `agent` (`agent --help`), the only way to run a coding job. The API's routes,
   bodies and statuses: `agent_runner/api_types.py` (`GET /v1/openapi.json`); events: `events.py`.
 - **Service:** `agent-runner.service`, a *user* service apart from the Hermes gateway, so a gateway
@@ -66,7 +71,10 @@ session (a Sculpt builder) can't start an unfenced one, or steer or stop another
 - **Restarts lose no session.** A restart or reboot ends the harness processes, not their sessions;
   the next message resumes each (session/resume, same transcript). A turn that was running is lost
   and Alex is told which; `agent restart` refuses while turns run unless forced. Queued messages
-  (sent while an unsteerable harness's turn ran) are in the record and survive.
+  are in the record and survive.
+- **A message to a running turn goes in at once** (`steered`), the way the harness takes one
+  (`agent_runner/vendors.py`). It is `queued` only if the harness can't be steered (until the turn
+  ends), or can't while its permission request or question is open (until that is answered).
 - **Usage limits are read from the harness's error data** (claude-agent-acp's `errorKind:
   "rate_limit"`, `rateLimit.resetsAt`), never from its text. `limit` stays in the record until a
   turn succeeds, so an offline session still shows it.

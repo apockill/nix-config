@@ -45,6 +45,7 @@ let
         pass_env = h.passEnv;
         claude_trust_file = h.claudeTrustFile;
         compact_window_env = h.compactWindowEnv;
+        steer_by_prompt = h.steerByPrompt;
       }) runnerCfg.harnesses;
       refused_env = lib.unique (lib.concatMap (h: h.refusedEnv) (lib.attrValues runnerCfg.harnesses));
       # The service runs with UMask 0077; its harnesses keep a user service's usual 0022, since
@@ -198,6 +199,11 @@ in
               type = lib.types.nullOr lib.types.str;
               default = null;
               description = "The variable the harness reads its compaction window from; its value (from `env`, or a session's own) is in the session's record.";
+            };
+            steerByPrompt = lib.mkOption {
+              type = lib.types.bool;
+              default = false;
+              description = "Whether a second session/prompt goes into the running turn, for a harness that doesn't advertise steering.";
             };
           };
         }

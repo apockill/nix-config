@@ -1,9 +1,11 @@
 """Where the harnesses differ: chosen by what each advertises over ACP or by the harnesses file,
-never by the harness's name.
+never by the harness's name. A new harness should need only its own directory and entry in that
+file; what isn't said there has a plain ACP default (no steering: messages queue).
 
 - Claude Code: its folder trust (the harnesses file's claude_trust_file), steering
   (`_session/steering`, advertised in initialize's `_meta`).
-- Antigravity: no steering (messages queue), resume by session/load.
+- Antigravity: steering by a second session/prompt (the harnesses file's steer_by_prompt: agy
+  advertises nothing), resume by session/load.
 """
 
 from __future__ import annotations
@@ -90,7 +92,7 @@ class _InitMeta(BaseModel):
 
 
 def steers(init: InitializeResponse) -> bool:
-    """Whether the harness takes a message into a running turn (Claude advertises it in `_meta`)."""
+    """Whether the harness takes `_session/steering` (Claude advertises it in `_meta`)."""
     meta = _InitMeta.model_validate(init.field_meta or {})
     return bool(meta.steering and meta.steering.supported)
 

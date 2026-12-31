@@ -102,6 +102,9 @@ class Inbox:
     def parked(self, event: Event) -> None:
         raise NotImplementedError
 
+    def unparked(self) -> None:
+        raise NotImplementedError
+
     @property
     def name(self) -> str:
         return self.record.name
@@ -225,6 +228,7 @@ class Inbox:
         for request_id in self.parking.withdraw(req.request_id):
             self.emit(Resolved(request_id=request_id, by="agent"))
         self.settle_state()
+        self.unparked()
 
     def drop_pending(self, why: str) -> None:
         for request_id in self.parking.drop():
@@ -233,6 +237,7 @@ class Inbox:
     # Answers
     def answer(self, request_id: str, body: JsonObject) -> None:
         self.resolved(request_id, self.parking.answer(self.name, request_id, body))
+        self.unparked()  # the reply is already on its way, so it goes ahead of a message
 
     def resolved(self, request_id: str, reply: Reply) -> None:
         self.emit(Resolved(request_id=request_id, by="client", answer=outcome(reply)))

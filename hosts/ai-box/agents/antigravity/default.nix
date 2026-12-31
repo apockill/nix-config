@@ -68,6 +68,8 @@ in
         "--dangerously-skip-permissions"
       ];
       mode = "auto";
+      # agy takes it since 1.5.0 but doesn't advertise it.
+      steerByPrompt = true;
       refusedEnv = [
         "GEMINI_API_KEY"
         "GOOGLE_API_KEY"
