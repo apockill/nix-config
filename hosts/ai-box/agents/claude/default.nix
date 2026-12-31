@@ -37,6 +37,8 @@ in
     # seems low"). A caller sets one per session (--env CLAUDE_CODE_AUTO_COMPACT_WINDOW=...;
     # Sculpt's builders use 200k, SCBUILD-15), and the session records it.
     compactWindowEnv = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
+    # The token is inference-only (no `user:mcp_servers` scope), so sessions load none of the account's
+    # connectors (Gmail, Calendar, Drive).
     passEnv = [ "CLAUDE_CODE_OAUTH_TOKEN" ];
     # Each would move the session off the subscription: to metered API billing (a key or token),
     # to Bedrock, Vertex or Foundry, or to another endpoint.

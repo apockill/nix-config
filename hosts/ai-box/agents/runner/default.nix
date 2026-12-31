@@ -4,7 +4,10 @@
 # (claude-agent-acp, `agy acp`) and serves a local API on a unix socket. `agent` is its CLI and
 # the service (`agent serve`). Its code, and what it is and how it behaves, are in agents-cli
 # (the flake input; github.com/apockill/agents-cli); here is what's about this machine: the
-# harnesses file, the service and its settings. ./README.md has the choices made for ai-box.
+# harnesses file, the service and its settings.
+#
+# To change the runner, change agents-cli, then `nix flake update agents-cli` here. To try a checkout
+# first, build with `--override-input agents-cli path:<checkout>`.
 #
 # It's a user service of the agent's user, not part of the Hermes gateway, so a gateway restart
 # (every switch that touches it) leaves sessions running. A switch doesn't restart it either
