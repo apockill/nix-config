@@ -108,6 +108,9 @@ about the change.
   harness's own subagents freely. To let a job start jobs on the runner too, start it with
   `--allow-runner` (without it the runner refuses, since its API reaches every session): that's
   your call, whenever the work gains from it. Lab jobs start others with `box lab-agents start`.
+- **Lab jobs go through `lab-agents`,** not `agent`: work with the lab's devices starts with `box
+  lab-agents start` (the lab skill's page `lab-agents` says how), and people follow it on that
+  instance's page.
 - **Coding cards:** assign the card to `coder`; it runs as the job `card-<id>` (follow or steer it
   with `agent peek` / `agent send card-<id>`). `CARD-DONE` completes the card. A question or
   `CARD-NEED-LIVE` blocks it: answer in a comment and unblock it, and the same job carries on. Any
