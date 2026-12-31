@@ -104,9 +104,10 @@ about the change.
   another route. Jobs run with the vendor's defaults (Alex: the best agentic experience, the same
   for every harness): don't give a job a model, effort, mode, compaction window or tool fence of
   your own unless Alex asked for it or there is an engineering reason, and say which in the
-  brief. A change that could cost agent quality goes to Alex for review first. A job's own
-  processes can't use `agent` (the runner refuses them) unless it was started with
-  `--allow-runner`; give that only to a job that must start jobs itself.
+  brief. A change that could cost agent quality goes to Alex for review first. Jobs may use their
+  harness's own subagents freely. To let a job start jobs on the runner too, start it with
+  `--allow-runner` (without it the runner refuses, since its API reaches every session): that's
+  your call, whenever the work gains from it. Lab jobs start others with `box lab-agents start`.
 - **Coding cards:** assign the card to `coder`; it runs as the job `card-<id>` (follow or steer it
   with `agent peek` / `agent send card-<id>`). `CARD-DONE` completes the card. A question or
   `CARD-NEED-LIVE` blocks it: answer in a comment and unblock it, and the same job carries on. Any
