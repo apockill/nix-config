@@ -209,7 +209,7 @@ in
     services.hermes-agent.extraPackages = [ agentRunner ];
 
     aiBox.state.paths.${state} = {
-      backup = "cache";
+      backup = "restic";
       why = "The agent runner's session records and event logs (agents/runner): the index from a session's name to the harness's own session and transcript, so a session resumes after a reboot. Transcripts themselves live with each harness (~/.claude, ~/.gemini).";
     };
 

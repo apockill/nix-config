@@ -15,7 +15,8 @@
 let
   cfg = config.services.hermes-agent;
   home = cfg.stateDir;
-  tokenFile = "${home}/.gemini/antigravity-cli/antigravity-oauth-token";
+  agyDir = "${home}/.gemini/antigravity-cli";
+  tokenFile = "${agyDir}/antigravity-oauth-token";
 
   # The package alex's desktop uses (users/alex/home/desktop/antigravity.nix), from the
   # antigravity-nix flake. It needs 1.5.10 or later, which streams over ACP what agy says after a
@@ -116,7 +117,29 @@ in
     aiBox.state.paths = {
       "${home}/.gemini" = {
         backup = "cache";
-        why = "Antigravity CLI state: its sign-in (refresh token; restored from the vault when missing, agents/antigravity), settings, conversations and transcripts. Not backed up: holds a token, and the history is handy, not needed.";
+        why = "Antigravity CLI state: its sign-in (refresh token; restored from the vault when missing, agents/antigravity), settings and logs. Not backed up: holds a token.";
+      };
+      "${agyDir}/annotations" = {
+        backup = "restic";
+        why = "Antigravity conversations' annotations (e.g. pinned).";
+      };
+      "${agyDir}/brain" = {
+        backup = "restic";
+        why = "The files each Antigravity conversation produced (plans, notes, transcripts).";
+      };
+      "${agyDir}/conversation_summaries.db" = {
+        file = true;
+        backup = "restic";
+        why = "Index of the Antigravity conversations: titles and summaries.";
+      };
+      "${agyDir}/conversations" = {
+        backup = "restic";
+        why = "Antigravity conversations. Kept forever.";
+      };
+      "${agyDir}/history.jsonl" = {
+        file = true;
+        backup = "restic";
+        why = "Every prompt typed into Antigravity.";
       };
       "${home}/.config/antigravity" = {
         backup = "cache";

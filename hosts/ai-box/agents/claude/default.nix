@@ -20,9 +20,24 @@ in
 
   # Every claude here keeps its config in ~/.claude (CLAUDE_CONFIG_DIR, ./claude-code.nix), its
   # .claude.json included, so there's no ~/.claude.json to keep.
-  aiBox.state.paths.${claudeDir} = {
-    backup = "cache";
-    why = "Claude Code (agents/claude): settings, .claude.json (folder trust, onboarding) and session transcripts, which the agent runner points at; handy across reboots, not needed on a new box.";
+  aiBox.state.paths = {
+    ${claudeDir} = {
+      backup = "cache";
+      why = "Claude Code (agents/claude): settings and .claude.json (folder trust, onboarding); handy across reboots, not needed on a new box.";
+    };
+    "${claudeDir}/history.jsonl" = {
+      file = true;
+      backup = "restic";
+      why = "Every prompt typed into Claude Code.";
+    };
+    "${claudeDir}/projects" = {
+      backup = "restic";
+      why = "Claude Code session transcripts, which the agent runner points at. Kept forever.";
+    };
+    "${claudeDir}/transcript-archive" = {
+      backup = "restic";
+      why = "Transcripts Claude Code had deleted after 30 days, recovered from snapshots.";
+    };
   };
 
   # Sessions through the runner (../runner): Claude Code's own binary, on the subscription token.
