@@ -318,6 +318,23 @@
         "type": "github"
       }
     },
+    "paperwm": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1791870977,
+        "narHash": "sha256-m01roFOC/iGHWlKer6X/Qn+MWDl6NJ1YG0KPz3IiqH4=",
+        "owner": "paperwm",
+        "repo": "PaperWM",
+        "rev": "2d460db8365b2dee235dde15103161e67df83247",
+        "type": "github"
+      },
+      "original": {
+        "owner": "paperwm",
+        "ref": "v51.0.0",
+        "repo": "PaperWM",
+        "type": "github"
+      }
+    },
     "pyproject-build-systems": {
       "inputs": {
         "nixpkgs": [
@@ -379,7 +396,8 @@
         "impermanence": "impermanence",
         "jetpack-nixos": "jetpack-nixos",
         "nix-vscode-extensions": "nix-vscode-extensions",
-        "nixpkgs": "nixpkgs_3"
+        "nixpkgs": "nixpkgs_3",
+        "paperwm": "paperwm"
       }
     },
     "systems": {

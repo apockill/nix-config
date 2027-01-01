@@ -51,6 +51,12 @@
     # best-effort platform and main can break. Its Python/Node build follows
     # its own nixpkgs, which is what upstream tests.
     hermes-agent.url = "github:NousResearch/hermes-agent/v1.0.8";
+
+    # PaperWM v51.0.0 for GNOME Shell 51; drop once extensions.gnome.org + nixpkgs catch up.
+    paperwm = {
+      url = "github:paperwm/PaperWM/v51.0.0";
+      flake = false;
+    };
   };
 
   outputs =
