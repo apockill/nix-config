@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -31,7 +32,7 @@ JOB = {
     "deliver": "discord",
     "model": "m",
 }
-NOTIFY_ALEX = Path(__file__).with_name("notify-alex") / "notify-alex.sh"
+NOTIFY_ALEX = Path(__file__).with_name("notify-alex") / "notify_alex.py"
 
 
 def declare(tmp: Path, jobs: str | None) -> tuple[int, str]:
@@ -41,7 +42,9 @@ def declare(tmp: Path, jobs: str | None) -> tuple[int, str]:
         (tmp / "cron" / "jobs.json").write_text(jobs)
     (tmp / "hermes").write_text(FAKE_HERMES)
     (tmp / "hermes").chmod(0o755)
-    (tmp / "notify-alex").write_text(f'#!/bin/sh\nexec bash {NOTIFY_ALEX} "$@"\n')
+    (tmp / "notify-alex").write_text(
+        f'#!/bin/sh\nexec {sys.executable} {NOTIFY_ALEX} "$@"\n'
+    )
     (tmp / "notify-alex").chmod(0o755)
     job = {**JOB, "name": "arm-alert", "provider": "anthropic", "script": "s.py"}
     (tmp / "job.json").write_text(json.dumps(job))

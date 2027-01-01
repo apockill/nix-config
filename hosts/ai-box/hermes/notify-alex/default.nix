@@ -1,4 +1,4 @@
-# notify-alex: automated posts to the Discord home channel, and their layout (./notify-alex.sh).
+# notify-alex: automated posts to the Discord home channel, and their layout (./notify_alex.py).
 {
   config,
   lib,
@@ -10,15 +10,9 @@
     type = lib.types.package;
     internal = true;
     readOnly = true;
-    default = pkgs.writeShellApplication {
-      name = "notify-alex";
-      runtimeInputs = with pkgs; [
-        coreutils
-        gnugrep
-        util-linux # getopt
-      ];
-      text = builtins.readFile ./notify-alex.sh;
-    };
+    default = pkgs.writers.writePython3Bin "notify-alex" {
+      flakeIgnore = [ "E501" ]; # clashes with black's formatting
+    } (builtins.readFile ./notify_alex.py);
   };
 
   config = {
