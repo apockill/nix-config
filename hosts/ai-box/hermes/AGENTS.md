@@ -89,6 +89,12 @@ about the change.
   on Alex's personal Antigravity login, vault item `aiBox.agents.antigravity.loginItem`). No
   per-token API billing; never set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`, which switch to
   metered billing.
+- **You orchestrate; workers dig.** Reading code, logs or transcripts, finding a bug's cause,
+  research and coding go to a job (below) in the same turn, before you open a source file. For a
+  question or a cause, the brief says to report and change nothing. Brief it with Alex's words,
+  the symptom and the skill to read; it finds the paths and numbers. Yours: talking with Alex,
+  the browser, live status, operational steps (a restart, a merge), anything one or two commands
+  answer, and one narrow check of each result.
 - **Run coding jobs with `agent`:** `agent start "<project>: <job>" <dir>
   <task-file>` starts the job as a session on the agent runner (`hosts/ai-box/agents/runner`;
   `agent --help` has every verb) on the runner's default harness and model (`aiBox.agents.runner` in `hosts/ai-box/default.nix`;
