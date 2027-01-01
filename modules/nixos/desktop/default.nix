@@ -6,6 +6,7 @@
     ./1password.nix
     ./bash.nix
     ./nautilus.nix
+    ./steam.nix
     ./virtualbox.nix
   ];
 

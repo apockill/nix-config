@@ -1,13 +1,20 @@
 {
   config,
+  inputs,
   pkgs,
   lib,
   ...
 }:
+let
+  paperwm = pkgs.gnomeExtensions.paperwm.overrideAttrs {
+    version = "51.0.0";
+    src = inputs.paperwm;
+  };
+in
 {
   home.packages = with pkgs; [
     gnomeExtensions.blur-my-shell
-    gnomeExtensions.paperwm
+    paperwm
     gnomeExtensions.system-monitor
     gnomeExtensions.workspace-indicator
     gnomeExtensions.auto-move-windows
@@ -19,7 +26,7 @@
       enabled-extensions = [
         # User installed
         pkgs.gnomeExtensions.blur-my-shell.extensionUuid
-        pkgs.gnomeExtensions.paperwm.extensionUuid
+        paperwm.extensionUuid
 
         # Came with system
         pkgs.gnomeExtensions.system-monitor.extensionUuid
