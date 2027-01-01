@@ -4,10 +4,50 @@
   lib,
   ...
 }:
+let
+  # nixpkgs' gnomeExtensions.paperwm tracks extensions.gnome.org, which is still on
+  # v50.0.1 (GNOME <= 50), so GNOME Shell 51 marks it OUT OF DATE. Pin upstream
+  # v51.0.0 (with GNOME 51 fixes) directly until EGO + nixpkgs catch up.
+  paperwm = pkgs.stdenvNoCC.mkDerivation rec {
+    pname = "gnome-shell-extension-paperwm";
+    version = "51.0.0";
+
+    src = pkgs.fetchFromGitHub {
+      owner = "paperwm";
+      repo = "PaperWM";
+      tag = "v${version}";
+      hash = "sha256-m01roFOC/iGHWlKer6X/Qn+MWDl6NJ1YG0KPz3IiqH4=";
+    };
+
+    nativeBuildInputs = [ pkgs.glib ];
+
+    dontConfigure = true;
+
+    buildPhase = ''
+      runHook preBuild
+      glib-compile-schemas schemas
+      runHook postBuild
+    '';
+
+    installPhase = ''
+      runHook preInstall
+      dest=$out/share/gnome-shell/extensions/${passthru.extensionUuid}
+      mkdir -p "$dest"
+      cp -r *.js *.ui config resources schemas metadata.json stylesheet.css LICENSE "$dest/"
+      rm -f "$dest/schemas/Makefile"
+      runHook postInstall
+    '';
+
+    passthru = {
+      extensionPortalSlug = "paperwm";
+      extensionUuid = "paperwm@paperwm.github.com";
+    };
+  };
+in
 {
   home.packages = with pkgs; [
     gnomeExtensions.blur-my-shell
-    gnomeExtensions.paperwm
+    paperwm
     gnomeExtensions.system-monitor
     gnomeExtensions.workspace-indicator
     gnomeExtensions.auto-move-windows
@@ -19,7 +59,7 @@
       enabled-extensions = [
         # User installed
         pkgs.gnomeExtensions.blur-my-shell.extensionUuid
-        pkgs.gnomeExtensions.paperwm.extensionUuid
+        paperwm.extensionUuid
 
         # Came with system
         pkgs.gnomeExtensions.system-monitor.extensionUuid
