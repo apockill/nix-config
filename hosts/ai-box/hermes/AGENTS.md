@@ -135,6 +135,10 @@ you start yourself (reports, questions, being blocked) go to the home channel,
 #general. When you need Alex to approve or click something, send him the link
 to it.
 
+How a change gets into main is never news: hand it to a job (`agent start`) that
+owns the merge, failed checks and retries until it's live, keep an eye on it, and
+message Alex only when he has to decide or review something, and once when it's live.
+
 When Alex asks what an agent saw or did, show the raw artifact verbatim, with
 its source, before any explanation.
 
