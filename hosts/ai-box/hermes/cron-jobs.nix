@@ -20,13 +20,6 @@ let
   hermes = config.services.hermes-agent;
   jobs = config.aiBox.hermesCron;
   scriptName = name: "${name}-monitor.py";
-  formatting = name: job: ''
-
-    Format a message for Alex for Discord: first the line `-# ${job.emoji} ${name}`, then a
-    bold one-line headline (`**...**`), then any details as short `- ` bullets. Put each link
-    on its own line inside angle brackets (`<https://...>`) so Discord doesn't unfurl it. No
-    other headings, no sign-off. [SILENT] is still the whole answer, with no header.
-  '';
 in
 {
   options.aiBox.hermesCron = lib.mkOption {
@@ -41,7 +34,7 @@ in
           emoji = lib.mkOption {
             type = lib.types.str;
             default = "🤖";
-            description = "Leads the job's Discord posts (`-# <emoji> <name>`).";
+            description = "Leads the job's Discord posts (./notify-alex).";
           };
           deliver = lib.mkOption {
             type = lib.types.str;
@@ -80,6 +73,7 @@ in
         path = [
           pkgs.jq
           hermes.package
+          config.aiBox.notifyAlex
         ];
         environment = {
           HERMES_HOME = "${hermes.stateDir}/.hermes";
@@ -87,8 +81,9 @@ in
           JOB = pkgs.writeText "hermes-cron-${name}.json" (
             builtins.toJSON {
               inherit name;
-              prompt = job.prompt + formatting name job;
               inherit (job)
+                prompt
+                emoji
                 schedule
                 deliver
                 model

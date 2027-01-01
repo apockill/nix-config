@@ -58,6 +58,7 @@ let
   agentRunner =
     inputs.agents-cli.packages.${pkgs.stdenv.hostPlatform.system}.default.overridePythonAttrs
       {
+        __structuredAttrs = true; # keeps the notify command one argument
         makeWrapperArgs = [
           "--set-default"
           "AGENT_RUNNER_SOCKET"
@@ -70,7 +71,7 @@ let
           "${harnessesFile}"
           "--set-default"
           "AGENT_RUNNER_NOTIFY"
-          "notify-alex"
+          "notify-alex --emoji ⚙️ --from agent-runner"
         ];
       };
 
