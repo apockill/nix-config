@@ -81,6 +81,17 @@ in
               env.CLAUDE_CODE_EFFORT_LEVEL = "high";
               # Keep session transcripts (Claude Code deletes them after 30 days by default).
               cleanupPeriodDays = 36500; # 100 years; there is no "never"
+              # Read by auto mode's classifier, which took chained robot moves for "Destructive or
+              # Unwanted Actions" and left a job standing (2027-01-01). Each claim about the lab's
+              # apps has to stay true of them (projects/sites: apps/motion, apps/arm).
+              autoMode.allow = [
+                "$defaults" # keep the built-in exceptions; without it this list replaces them
+                (lib.concatStringsSep " " [
+                  "Moving the lab's robot arm and gripper, using its cameras and lights, and opening or closing the 3D printer's door with the arm, through the lab's own commands (`box lab-*`), run directly or from a script the job wrote that only calls them, is routine when the job's task calls for it, also several moves in one command."
+                  "`lab-motion` plans its moves clear of everything it knows of, except what a move names as meant to be touched; `lab-arm` refuses moves past its limits, or while someone else holds it."
+                  "Not covered: starting, resuming or clearing prints, overriding a refusal of the lab's apps, or going around them."
+                ])
+              ];
             }
           )
         } "$HOME/.claude/settings.json"
