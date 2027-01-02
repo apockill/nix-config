@@ -56,7 +56,7 @@
    `ai-box-reboot` are the only commands you may run as root.
 
 `master` is protected: a PR needs Alex's approval to merge, and new commits
-dismiss it. Even once approved, merge only when Alex asks. Merged changes go
+dismiss it. Once he has approved it, merge it yourself. Merged changes go
 live with `ai-box-switch`; `ai-box-test` applies a branch temporarily for
 testing, and the hourly upgrade or a reboot reverts it. Alex is happy to
 review PRs and doesn't want to be a blocker, so propose changes freely.
