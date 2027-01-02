@@ -45,6 +45,11 @@ in
     packages = [ box ];
   };
 
+  # Where `box change` puts working trees: a kept path (../../state/paths.nix).
+  # Its default, beside the clone, is wiped at boot.
+  home-manager.users.${config.services.hermes-agent.user}.programs.git.settings.box.worktrees =
+    "${config.services.hermes-agent.stateDir}/worktrees";
+
   aiBox.state.paths = {
     # restic
     "${stateRoot}" = {
