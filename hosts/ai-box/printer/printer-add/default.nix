@@ -1,4 +1,4 @@
-# Adds the X2D to Bambuddy (../bambuddy.nix), so the printer is declared here rather than
+# Adds the X2D to Bambuddy (ai-box-apps, apps/bambuddy), so the printer is declared here rather than
 # entered in Bambuddy's UI. add_printer.py creates it through Bambuddy's API when no
 # printer with its serial number exists, and leaves an existing one alone (renamed or
 # reconfigured in the UI, it stays as it is).
@@ -27,14 +27,8 @@ in
   systemd.services.bambuddy-add-printer = {
     description = "Add the X2D to Bambuddy";
     wantedBy = [ "multi-user.target" ];
-    wants = [
-      "bambuddy.service"
-      "hermes-secrets.service"
-    ];
-    after = [
-      "bambuddy.service"
-      "hermes-secrets.service"
-    ];
+    wants = [ "hermes-secrets.service" ];
+    after = [ "hermes-secrets.service" ];
     # Retry every 5 minutes, without systemd's start limit, while the printer is off.
     startLimitIntervalSec = 0;
     serviceConfig = {

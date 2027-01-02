@@ -1,6 +1,6 @@
 # The slicer Bambuddy slices with: orca-slicer-api (./orca-slicer-api.nix), the HTTP
 # wrapper Bambuddy's slicer sidecar images run, with nixpkgs' native aarch64 Bambu Studio
-# CLI as its slicer. Bambuddy (./bambuddy.nix) posts the model and the preset JSONs to
+# CLI as its slicer. Bambuddy posts the model and the preset JSONs to
 # POST /slice; the wrapper flattens each preset's `inherits` chain from Bambu Studio's
 # BBL profiles (BUNDLED_PROFILES_PATH) and runs the CLI in a temporary directory.
 # Those profiles are ./profiles: Bambu's updated ones with each filament preset's `include`
