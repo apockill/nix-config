@@ -87,7 +87,7 @@ in
               autoMode.allow = [
                 "$defaults" # keep the built-in exceptions; without it this list replaces them
                 (lib.concatStringsSep " " [
-                  "Moving the lab's robot arm and gripper, using its cameras and lights, and opening or closing the 3D printer's door with the arm, through the lab's own commands (`box lab-*`), is routine when the job's task calls for it, also several moves in one command."
+                  "Moving the lab's robot arm and gripper, using its cameras and lights, and opening or closing the 3D printer's door with the arm, through the lab's own commands (`box lab-*`), run directly or from a script the job wrote that only calls them, is routine when the job's task calls for it, also several moves in one command."
                   "`lab-motion` plans its moves clear of everything it knows of, except what a move names as meant to be touched; `lab-arm` refuses moves past its limits, or while someone else holds it."
                   "Not covered: starting, resuming or clearing prints, overriding a refusal of the lab's apps, or going around them."
                 ])
