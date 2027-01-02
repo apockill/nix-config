@@ -108,6 +108,7 @@ in
     ./usage-alert # disk and memory over 95%: Discord report (aiBox.hermesCron.usage-alert)
     ./home.nix # home-manager: git, gh (the coding agents: ../agents)
     ./arm-alert # the desk arm's alerts and an arm stuck out of its rest: Discord report
+    ./printer-maintenance # the 3D printer's maintenance that is due: Discord reminder
     ./email.nix # the agent's Gmail: email gateway, notify-alex, himalaya
     ./discord-tool # discord-tool: Discord actions beyond Hermes's tools (rename, list threads; react)
     ./github # GitHub as ailex-agent: gh, git identity
