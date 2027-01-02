@@ -16,7 +16,7 @@ This skill outlines the lifecycle, delegation patterns, and verification standar
 - **Dynamic Routing:** Caddy serves each running instance at `https://<address>.alexthiele.io` from its socket, `/run/sites/<address>/app.sock`. An instance is declared in `/var/lib/hermes/projects/sites/namespaces/<namespace>.yaml` (`default.yaml` holds the apps that belong to no system; the robot cell's are in `lab.yaml` and `lab-sim.yaml`); the apps runner (`box ns ...`) runs it under process-compose. No custom Caddy configuration or Nix rebuilds are required.
 - **Root Portal:** `https://alexthiele.io` / `https://portal.alexthiele.io` dynamically scans all app directories and renders the catalog.
 - **Single-Directory Isolation:** An app's code is self-contained in `apps/<name>`; its instances' state lives in `/var/lib/hermes/sites-instances/<address>/` (`$SITES_STATE_DIR`). Deleting an app: a `box change` that drops its namespace entries and `apps/<name>`; once merged, `box ns destroy <address>` for its state.
-- **Changing anything:** every change goes through `box change new <name> --request "<his words>"`, commits in the working tree it prints, `box change review <name>` and `box change merge <name>`; the pre-push hook refuses every push of `main`. The steps are in the repo's `AGENTS.md`, "Changing the repository".
+- **Changing anything:** every change goes through `box change new <name> --request "<his words>"`, commits in the working tree it prints, `box change review <name>` and `box change merge <name>`; the pre-push hook refuses every push of `main`. The steps are in the repo's `AGENTS.md`, "Changing the repository"; more in `references/spec-workflow.md`, and for running the merge in ai-box-coding-jobs `references/queued-merges.md`.
 
 ## Verification and Quality Standard
 
@@ -46,6 +46,7 @@ This skill outlines the lifecycle, delegation patterns, and verification standar
 7. **Mobile and Foldable Support:**
    Test viewports down to narrow screens (280px–340px width, such as the Pixel 11 Pro Fold outer display). Ensure primary controls and status indicators remain visible without layout breakages or horizontal overflow.
 8. **Apps that drive hardware** (Vector, other robots, devices on the LAN): read `references/robotics-hardware-bridges.md` first. Add a rule there only after actually hitting the problem.
+9. **Keep start scripts plain.** The apps runner already restarts an app whose command exits, so a start script has no retry loops or per-process restarts of its own: start each process, `wait -n` on the ones that must live, stop the rest cleanly. Alex reads these scripts and asks why when one is complicated. Wrapping a third-party server, or moving a systemd service out of nix-config into an app: `references/upstream-wrapped-apps.md` (its "Moving a host service" section), with the two-PR cutover in ai-box-coding-jobs `references/stacked-changes.md`.
 
 ## Workflow
 
