@@ -3,6 +3,7 @@
 import json
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import due_tasks
 import pytest
@@ -40,7 +41,8 @@ def test_a_restart_is_waited_out_and_a_lasting_failure_exits(
     answer: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     waits: list[float] = []
-    monkeypatch.setattr(due_tasks.time, "sleep", waits.append)
+    # Only due_tasks's own sleep: subprocess sleeps too while it waits for `box`.
+    monkeypatch.setattr(due_tasks, "time", SimpleNamespace(sleep=waits.append))
     with pytest.raises(SystemExit, match="can't read lab-printer's maintenance"):
         due_tasks.main()
     assert sum(waits) == 300
@@ -48,6 +50,6 @@ def test_a_restart_is_waited_out_and_a_lasting_failure_exits(
     def back_up(_: float) -> None:
         answer.write_text('{"tasks": []}')
 
-    monkeypatch.setattr(due_tasks.time, "sleep", back_up)
+    monkeypatch.setattr(due_tasks, "time", SimpleNamespace(sleep=back_up))
     due_tasks.main()
     assert capsys.readouterr().out == "OK\n"

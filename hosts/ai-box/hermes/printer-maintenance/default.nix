@@ -1,6 +1,7 @@
 # printer-maintenance: reminds Alex on Discord of the 3D printer's maintenance that is due: when a
 # task becomes due, and every Monday while one still is. Bambuddy tracks the tasks (declared in
-# ../../printer/maintenance); due_tasks.py is the gate, and the model only words the message.
+# ai-box-apps, apps/bambuddy/maintenance.yaml); due_tasks.py is the gate, and the model only words
+# the message.
 {
   aiBox.hermesCron.printer-maintenance = {
     emoji = "🧽";

@@ -3,7 +3,6 @@
 #   slicer.nix        the native Bambu Studio CLI behind orca-slicer-api on 127.0.0.1:3001
 #   profiles/         the slicer's stock profiles, with filament templates merged as the app does
 #   printer-add/      adds the X2D to Bambuddy, with its access code from 1Password
-#   maintenance/      the X2D's maintenance tasks in Bambuddy: what, how often, and the guide
 #
 # Bambuddy and Bambu Studio come from a nixpkgs instance with the default (non-CUDA) config, so
 # they match cache.nixos.org (Bambu Studio, unfree, still builds here once per bump).
@@ -26,7 +25,6 @@ in
     ./bambuddy.nix
     ./slicer.nix
     ./printer-add
-    ./maintenance
   ];
 
   options.aiBox.printer = {
