@@ -15,7 +15,7 @@
     ./state # declared state, the root wipe, and the audit
     ./backups # restic to Google Drive
     ./matter.nix
-    ./printer # the Bambu X2D: Bambuddy, its slicer, the printer itself
+    ./printer # the Bambu X2D: its access code
     ./display.nix
     ./gpu-power.nix # the GPU stays out of runtime suspend, where it hung twice
     ./nvme-io-timeout.nix # a lost NVMe interrupt stalls I/O for 2 s, not 30 s
