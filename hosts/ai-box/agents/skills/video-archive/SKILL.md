@@ -67,8 +67,12 @@ Why it's worth showing (what's unique). Best view and best moment (e.g. "cam-wri
 ## Capturing
 
 - **Lab cameras** (cam-top, cam-wrist, cam-printer): the lab bag keeps the last 4 h of every camera
-  at full rate (cam-printer only while something follows it, e.g. a print), so you can decide
-  after the fact. Render **one view per file**, not tiled, then copy it in: render keeps its MP4s
+  at full rate, so you can decide after the fact. The exception is cam-printer: the bag keeps it only
+  while the bag's own `follow` has a reader, which a running print's timelapse gives it and
+  `box lab-cam-printer echo` doesn't. For robot work at the printer, start a recording before the
+  first move, check that its frames rise, and cancel it after the last one:
+  `box lab-render record --sources '["cam-printer"]' --fps 10 --detach`, then
+  `box lab-render record status <id>` and `record cancel <id>`. Render **one view per file**, not tiled, then copy it in: render keeps its MP4s
   only 7 days.
   ```
   box lab-render video --sources '["cam-top"]' --from-time 2026-12-21T14:30:00-08:00 --to-time 2026-12-21T14:32:45-08:00 --json
