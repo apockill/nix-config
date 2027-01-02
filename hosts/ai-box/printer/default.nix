@@ -1,8 +1,8 @@
-# The Bambu X2D's services on ai-box. Bambuddy itself, which they serve, is an app of
-# ai-box-apps (apps/bambuddy) on 127.0.0.1:8070:
+# What ai-box gives Bambuddy, the Bambu X2D's server, an app of ai-box-apps (apps/bambuddy)
+# on 127.0.0.1:8070:
 #   slicer.nix        the native Bambu Studio CLI behind orca-slicer-api on 127.0.0.1:3001
 #   profiles/         the slicer's stock profiles, with filament templates merged as the app does
-#   printer-add/      adds the X2D to Bambuddy, with its access code from 1Password
+# and the X2D's access code, which the app adds the printer to Bambuddy with.
 #
 # Bambu Studio comes from a nixpkgs instance with the default (non-CUDA) config; unfree, it
 # builds here once per bump.
@@ -21,18 +21,9 @@ let
   };
 in
 {
-  imports = [
-    ./slicer.nix
-    ./printer-add
-  ];
+  imports = [ ./slicer.nix ];
 
   options.aiBox.printer = {
-    bambuddyPort = lib.mkOption {
-      type = lib.types.port;
-      default = 8070;
-      internal = true;
-      description = "Bambuddy's loopback port.";
-    };
     slicerPort = lib.mkOption {
       type = lib.types.port;
       # Bambuddy's default Bambu Studio API URL is http://localhost:3001.
@@ -47,4 +38,11 @@ in
       inherit (release) bambu-studio;
     })
   ];
+
+  # The printer's LAN password for MQTT, FTPS and the camera: the password field of
+  # "Bambu LAN Mode Settings".
+  config.aiBox.hermesSecrets = ''
+    # Bambu X2D LAN access code (ai-box-apps, apps/bambuddy)
+    BAMBU_X2D_ACCESS_CODE={{ op://ai-assistant/tdecu3s5ihyjpnnst3fvhqjaxa/password }}
+  '';
 }
